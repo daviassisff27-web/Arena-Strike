@@ -162,6 +162,8 @@ header h1{order:-1;display:block!important;font-size:19px;line-height:.85;width:
 #mini{left:auto;right:10px;pointer-events:auto;z-index:5}
 #mini.big{left:50%;right:auto;top:50%;width:min(80vh,80vw);height:min(80vh,80vw);transform:translate(-50%,-50%);border-radius:12px;z-index:50}
 .wp{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #2b3566}.wp span{flex:1}.wp button{padding:7px 10px;border:0;border-radius:6px;font-weight:800;background:#ffd21f;color:#111}.wp button.on{background:#c33;color:#fff}
+#card small,#card canvas{display:none}
+#chDots button.lk{filter:brightness(.5) saturate(.9);opacity:1}
 </style>
 </head>
 <body>
@@ -3164,17 +3166,17 @@ roomApi.then(async api=>{if(!api)return;try{net=await api.join('arena-amigos');s
 }
 
 // ---------- equipamento de armas ----------
-function loadout(){const L=String(cfg.load||'scar,deagle').split(',').filter(k=>ARSENAL.includes(k));return L.length?L:['scar']}
+function loadout(){const L=String(cfg.load||'scar,deagle').split(',').filter(k=>ARSENAL.includes(k));return L.length?L.slice(0,2):['scar']}
 {
 const list=document.createElement('div');$('tabSk').prepend(list);
-const draw=()=>{const L=loadout();list.innerHTML='<label>Equipamento (a primeira é a principal)</label>';
+const draw=()=>{const L=loadout();list.innerHTML='<label>Equipamento '+L.length+'/2 (a primeira é a principal)</label>';
  ARSENAL.forEach(k=>{const on=L.includes(k),d=document.createElement('div');d.className='wp';
   const t=document.createElement('span');t.textContent=GUNS[k].name+(on?(L[0]===k?' · PRINCIPAL':' · EQUIPADA'):'');
-  const b=document.createElement('button');b.textContent=on?'DESEQUIPAR':'EQUIPAR';if(on)b.className='on';b.disabled=on&&L.length===1;
+  const b=document.createElement('button');b.textContent=on?'DESEQUIPAR':'EQUIPAR';if(on)b.className='on';b.disabled=on?L.length===1:L.length>=2;if(!on&&b.disabled)b.style.opacity=.35;
   b.onclick=()=>{cfg.load=(on?L.filter(x=>x!==k):[...L,k]).join(',');picks.gun=loadout()[0];keep();draw();document.querySelector('#chGun [data-g="'+(on?loadout()[0]:k)+'"]')?.click()};
   d.append(t,b);list.appendChild(d)})};
 // escolher a arma principal no menu também a equipa
-document.querySelector('[data-k=gun]').addEventListener('click',e=>{const k=e.target.dataset.v;if(k){cfg.load=[k,...loadout().filter(x=>x!==k)].join(',');keep();draw()}});
+document.querySelector('[data-k=gun]').addEventListener('click',e=>{const k=e.target.dataset.v;if(k){cfg.load=[k,...loadout().filter(x=>x!==k)].slice(0,2).join(',');keep();draw()}});
 draw();
 // tocar no minimapa abre o mapa grande
 $('mini').addEventListener('pointerdown',e=>{e.stopPropagation();$('mini').classList.toggle('big');miniAt=0});
