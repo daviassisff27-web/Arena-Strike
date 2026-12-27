@@ -1053,7 +1053,7 @@ Object.assign(GUNS, {
   m4a1: { name:'M4A1', damage:22, rate:120, mag:30, reload:1800, spread:.012, auto:true, fov:46, kick:.08, up:.005 },
   mp5:  { name:'MP5', damage:15, rate:90, mag:30, reload:1500, spread:.02, auto:true, fov:54, kick:.06, up:.004 },
   p90:  { name:'P90', damage:13, rate:75, mag:50, reload:2400, spread:.027, auto:true, fov:54, kick:.05, up:.003 },
-  awm:  { name:'AWM', damage:85, rate:1500, mag:5, reload:3200, spread:.06, auto:false, fov:20, kick:.24, up:.05 },
+  awm:  { name:'AWM', damage:68, rate:1500, mag:5, reload:3000, spread:.002, auto:false, fov:20, kick:.24, up:.05 },
   m249: { name:'M249', damage:21, rate:110, mag:80, reload:4200, spread:.03, auto:true, fov:52, kick:.09, up:.006 },
   groza: { name:'Groza', damage:28, rate:135, mag:30, reload:2100, spread:0.02, auto:true, fov:50, kick:0.09, up:0.009 },
   famas: { name:'FAMAS', damage:20, rate:85, mag:25, reload:1900, spread:0.016, auto:true, fov:48, kick:0.09, up:0.006 },
@@ -1305,52 +1305,6 @@ for (const [kind, list] of Object.entries(PARTS)) {
   g.userData.sightY = kind === 'awm' ? .065 : .045;
   g.visible = false; vmScene.add(g); gunModels[kind] = g;
 }
-// ---------- AWM detalhada ----------
-const awm = { bolt:new THREE.Group(), mag:new THREE.Group() };
-let drawAt = 0, inspectAt = 0, lastGun = '';
-{
-  vmScene.remove(gunModels.awm);
-  const g = new THREE.Group(), std = (color, sh=80) => new THREE.MeshPhongMaterial({ color, shininess:sh, specular:0x777777, envMap, combine:THREE.MixOperation, reflectivity:.12 });
-  const green = std(0x55633f, 30), steel = std(0x30353c, 110), black = std(0x121417, 25), lens = std(0x2a6cff, 200);
-  const put = (geo, mat, y, z, to=g, x=0, skin=true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.frustumCulled = false; if (skin && mat !== lens) m.userData.metal = true; to.add(m); return m; };
-  const tube = (r1, r2, len, mat, y, z, to) => { put(new THREE.CylinderGeometry(r2,r1,len,20), mat, y, z, to).rotation.x = -Math.PI/2; };
-  // coronha com furo para o polegar, num perfil só (x do desenho = comprimento)
-  const sh = new THREE.Shape(); [[-.46,-.01],[.3,-.01],[.34,-.04],[.3,-.075],[.05,-.08],[-.12,-.1],[-.16,-.17],[-.21,-.17],[-.2,-.1],[-.3,-.105],[-.44,-.15],[-.47,-.14]].forEach(([a,b],i) => i ? sh.lineTo(a,b) : sh.moveTo(a,b));
-  const hole = new THREE.Path(); [[-.24,-.045],[-.19,-.085],[-.34,-.095],[-.39,-.05]].forEach(([a,b],i) => i ? hole.lineTo(a,b) : hole.moveTo(a,b)); sh.holes.push(hole);
-  const body = new THREE.ExtrudeGeometry(sh, { depth:.05, bevelEnabled:true, bevelSize:.008, bevelThickness:.008, bevelSegments:2 });
-  body.translate(0,0,-.025); body.rotateY(Math.PI/2); put(body, green, 0, 0);
-  put(new THREE.BoxGeometry(.07,.11,.025), black, -.075, .475);
-  put(new THREE.BoxGeometry(.045,.03,.18), black, .005, .33);
-  tube(.028,.028,.36,steel,.012,.04); tube(.019,.014,.6,steel,.012,-.44); tube(.026,.026,.09,black,.012,-.78);
-  [-.76,-.8].forEach(z => put(new THREE.BoxGeometry(.058,.01,.014), steel, .012, z));
-  // luneta
-  tube(.022,.022,.3,black,.085,0); tube(.026,.042,.1,black,.085,-.19); tube(.035,.028,.08,black,.085,.17);
-  [-.239,.212].forEach((z,i) => put(new THREE.CircleGeometry(i ? .028 : .037, 20), lens, .085, z, g).rotation.y = i ? 0 : Math.PI);
-  put(new THREE.CylinderGeometry(.013,.013,.03,12), steel, .12, -.01); put(new THREE.CylinderGeometry(.013,.013,.03,12), steel, .085, -.01, g, .032).rotation.z = Math.PI/2;
-  [-.09,.09].forEach(z => put(new THREE.BoxGeometry(.03,.05,.025), steel, .05, z));
-  // ferrolho e carregador (peças que se mexem)
-  awm.bolt.position.set(0,.012,.14);
-  put(new THREE.CylinderGeometry(.007,.007,.075,8), steel, -.012, 0, awm.bolt, .056).rotation.z = 1.9;
-  put(new THREE.SphereGeometry(.018,12,10), black, -.026, 0, awm.bolt, .094);
-  put(new THREE.BoxGeometry(.04,.095,.09), black, -.115, -.02, awm.mag);
-  g.add(awm.bolt, awm.mag);
-  const arm = (x,y,z,ry) => { put(new THREE.SphereGeometry(.04,10,8), gloveMat, y, z, g, x, false); put(new THREE.CylinderGeometry(.038,.058,.36,10), sleeveMat, y-.09, z+.14, g, x+Math.sin(ry)*.17, false).rotation.set(1.1,ry,0); };
-  arm(.02,-.13,.17,.5); arm(-.02,-.085,-.2,-.7);
-  g.userData.sightY = .085; g.visible = false; vmScene.add(g); gunModels.awm = g;
-}
-const scope = document.createElement('div');
-scope.style.cssText = 'position:fixed;inset:0;display:none;pointer-events:none;background:radial-gradient(circle at center,transparent 0 37vmin,#111 37.5vmin,#000 40vmin)';
-scope.innerHTML = '<i style="position:absolute;left:calc(50% - 37vmin);width:74vmin;top:50%;height:1px;background:#000"></i><i style="position:absolute;top:13vmin;bottom:13vmin;left:50%;width:1px;background:#000"></i><i style="position:absolute;left:calc(50% - 2px);top:calc(50% - 2px);width:4px;height:4px;border-radius:2px;background:#f22"></i>';
-$('cross').parentNode.insertBefore(scope, $('cross').parentNode.firstChild);
-$('gunName').style.pointerEvents = 'auto'; $('gunName').addEventListener('pointerdown', () => { inspectAt = performance.now(); });
-const ramp = (t, a, b) => Math.max(0, Math.min(1, (t-a)/(b-a)));
-function animateAwm(m, now) {
-  const cycle = t => { awm.bolt.rotation.z = (ramp(t,0,.2) - ramp(t,.8,1))*1.1; awm.bolt.position.z = .14 + (ramp(t,.2,.45) - ramp(t,.55,.8))*.11; };
-  const shot = (now - me.lastShot - 280)/800; cycle(shot > 0 && shot < 1 ? shot : 0);
-  awm.mag.position.y = 0;
-  if (me.reloadAt) { const p = 1 - (me.reloadAt-now)/GUNS.awm.reload;
-    awm.mag.position.y = -.3*(ramp(p,.1,.3) - ramp(p,.45,.65)); if (p > .68) cycle(ramp(p,.68,.95)); m.rotation.z = .45*(ramp(p,0,.15) - ramp(p,.85,1)); }
-}
 // muzzle flash and ejected brass
 const flashMat = new THREE.SpriteMaterial({ map: canvasTex(128,128,g => {
   const gr = g.createRadialGradient(64,64,0,64,64,62); gr.addColorStop(0,'rgba(255,255,225,1)'); gr.addColorStop(.25,'rgba(255,205,70,.95)'); gr.addColorStop(1,'rgba(255,110,0,0)');
@@ -1360,7 +1314,7 @@ const flashMat = new THREE.SpriteMaterial({ map: canvasTex(128,128,g => {
 }, false), blending: THREE.AdditiveBlending, depthWrite:false });
 const muzzle = new THREE.Sprite(flashMat); muzzle.visible = false; vmScene.add(muzzle);
 const muzzleLight = new THREE.PointLight(0xffb347, 0, 2.5); vmScene.add(muzzleLight);
-const MUZZLE_F = { scar:.62, ump:.53, deagle:.27, doze:.66, ak47:.63, m4a1:.58, mp5:.44, p90:.31, awm:.84, m249:.55, groza:.38, famas:.45, thompson:.41, vector:.24, kar98k:.81, barrett:.88, pkm:.63, mac10:.21 };
+const MUZZLE_F = { scar:.62, ump:.53, deagle:.27, doze:.66, ak47:.63, m4a1:.58, mp5:.44, p90:.31, awm:.82, m249:.55, groza:.38, famas:.45, thompson:.41, vector:.24, kar98k:.81, barrett:.88, pkm:.63, mac10:.21 };
 const brass = new THREE.MeshPhongMaterial({ color:0xd8a83a, shininess:90, specular:0xfff0b0 });
 const shellGeo = new THREE.CylinderGeometry(.008,.008,.032,8);
 const shells = Array.from({ length:10 }, () => { const m = new THREE.Mesh(shellGeo, brass); m.visible = false; vmScene.add(m); return { m, v:V(), t:0 }; });
@@ -1681,17 +1635,17 @@ function reload() {
 const ray = new THREE.Raycaster();
 function fire(now) {
   const w = GUNS[me.gun];
-  if (!me.alive || me.reloadAt || now - drawAt < 450 || now - me.lastShot < w.rate || (!w.auto && !me.fresh)) return;
+  if (!me.alive || me.reloadAt || now - me.lastShot < w.rate || (!w.auto && !me.fresh)) return;
   if (!me.ammo[me.gun]) return reload();
   me.fresh = false; me.lastShot = now; me.ammo[me.gun]--; healAt = 0; me.safeUntil = 0;
   kick = w.kick ?? (me.gun === 'deagle' ? .14 : .09); flashT = .045; pitch = Math.min(1.3, pitch + (w.up ?? (me.gun === 'deagle' ? .02 : .006)));
   flashMat.rotation = Math.random()*6; play(me.gun, w.pellets ? 1 : .75); if (+cfg.fx && !w.pellets) ejectShell(gunModels[me.gun]); career.shots++; ui();
   const origin = camera.getWorldPosition(V()), dir = camera.getWorldDirection(V());
   if (w.pellets) return blast(w, origin, dir);
-  const sp = w.spread * (aiming ? (me.gun === 'awm' ? (moving ? .04 : 0) : .3) : 1) * (moving ? 1.4 : 1);
+  const sp = w.spread * (aiming ? .3 : 1) * (moving ? 1.4 : 1);
   dir.x += (Math.random()-.5)*sp; dir.y += (Math.random()-.5)*sp; dir.z += (Math.random()-.5)*sp; dir.normalize();
   scene.updateMatrixWorld();
-  ray.set(origin, dir); ray.far = me.gun === 'awm' ? 150 : 60;
+  ray.set(origin, dir); ray.far = 60;
   const targets = solids.slice();
   actors.forEach(a => { if (a.alive && a.team !== me.team) targets.push(...a.mesh.userData.parts); });
   peers.forEach(p => { if (p.alive && p.team !== me.team) targets.push(...p.mesh.userData.parts); });
@@ -1831,7 +1785,7 @@ function bind(r) {
   r.on('hit', m => {
     const d = m.data, p = peers.get(m.peer);
     if (m.sameTab || !d || d.target !== myPeer || !p || p.team === me.team) return;
-    hurtMe(clamp(num(d.dmg),0, d.gun === 'doze' || d.gun === 'awm' ? 100 : 68), p.name, m.peer, p.team);
+    hurtMe(clamp(num(d.dmg),0, d.gun === 'doze' ? 100 : 68), p.name, m.peer, p.team);
   });
   r.on('kill', m => {
     const d = m.data;
@@ -2290,7 +2244,7 @@ async function checkElite() {
   rk();
 }
 $('rankBtn').addEventListener('click', async () => { await checkElite(); showRank(); });
-roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v13' : 'Online indisponível neste acesso. Use o treino com bots.');
+roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v12' : 'Online indisponível neste acesso. Use o treino com bots.');
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
   me.name = $('nick').value.trim().slice(0,14) || 'Jogador';
@@ -2569,13 +2523,6 @@ function step(dt, now) {
   m.position.set(.2*(1-ads) + bob, -.2*(1-ads) - m.userData.sightY*ads + Math.abs(bob) - dip, -.55*(1-ads) - .6*ads + kick*.4);
   m.rotation.set(kick*(1-ads) - dip*3, .05*(1-ads), 0);
   if (me.gun === 'doze') animateDoze(m, now);
-  if (lastGun !== me.gun) { lastGun = me.gun; drawAt = now; inspectAt = 0; }
-  const draw = 1 - Math.min(1, (now-drawAt)/450); m.position.y -= draw*.25; m.rotation.x -= draw*.8;
-  if (me.gun === 'awm') animateAwm(m, now);
-  const look = (now-inspectAt)/2600;
-  if (look < 1 && !aiming && !firing && !me.reloadAt) { const k = Math.sin(look*Math.PI); m.rotation.y += k*1.2; m.rotation.z = k*.5; m.position.x -= k*.1; }
-  const scoped = me.gun === 'awm' && ads > .8 && me.alive && !me.reloadAt;
-  scope.style.display = scoped ? 'block' : 'none'; m.visible = me.alive && !scoped;
   flashT -= dt; muzzle.visible = +cfg.fx && flashT > 0 && me.alive; muzzleLight.intensity = muzzle.visible ? 2.2 : 0;
   muzzle.position.copy(m.position).add(V(0, .006, -MUZZLE_F[me.gun])); muzzleLight.position.copy(muzzle.position);
   muzzle.scale.setScalar((me.gun === 'doze' ? .46 : me.gun === 'deagle' ? .3 : .22) * (1 - .6*ads));
@@ -2589,7 +2536,7 @@ function step(dt, now) {
     scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i,1);
   }
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = matched?.bot ? 'Ranqueada contra bots · v13' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = matched?.bot ? 'Ranqueada contra bots · v12' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function loop() {
   requestAnimationFrame(loop);
@@ -2624,10 +2571,29 @@ const box=play.firstChild, back=box.firstChild;
 box.prepend(lb.querySelector('.right'),lb.querySelector('.left'));back.onclick=()=>play.style.display='none';
 const side=el('<nav id="side"></nav>');
 const inventory=t=>{document.querySelector('[data-p=pSkins]').click();if(t)document.querySelector('[data-t='+t+']').click()};
-[['▶ JOGAR',()=>play.style.display='block'],['👤 PERSONAGENS',()=>inventory()],['🔫 ARMAS',()=>inventory('tabSk')],['🎒 COLEÇÃO',()=>inventory()],['📦 CAIXAS',()=>$('boxBtn').click()],['📊 RANKING',()=>$('rankBtn').click()]]
+[['▶ JOGAR',()=>showModes('main')],['👤 PERSONAGENS',()=>inventory()],['🔫 ARMAS',()=>inventory('tabSk')],['🎒 COLEÇÃO',()=>inventory()],['📦 CAIXAS',()=>$('boxBtn').click()],['📊 RANKING',()=>$('rankBtn').click()]]
 .forEach(([n,f])=>{const b=el('<button>'+n+'</button>');b.onclick=f;side.appendChild(b)});
 const card=el('<div id="card"><b>PARTIDA RANQUEADA</b><div id="cr"></div><small style="clear:both">Mapa aleatório</small><canvas></canvas><button id="go">JOGAR ▶</button></div>');
 lb.append(side,card,play);
+  // menu de modos: só mostra opções que já funcionam
+  const hub=el('<div id="hub"><button class="hb">← Voltar</button><h2></h2><div class="hc"></div></div>');
+  document.head.appendChild(el('<style>#hub{display:none;position:fixed;inset:0;z-index:40;overflow:auto;box-sizing:border-box;padding:max(16px,env(safe-area-inset-top)) 16px;background:linear-gradient(115deg,#000 55%,#06142e 55% 80%,#22050a 80%);color:#fff;font-family:system-ui}#hub h2{font:italic 900 28px system-ui}.hc{display:flex;flex-wrap:wrap;gap:14px}.hc button{flex:1 1 210px;min-height:170px;text-align:left;padding:18px;color:#fff;background:#0b0f18;border:0;border-bottom:5px solid #148cff;font:16px system-ui;transition:transform .15s}.hc button:nth-child(2){border-color:#e3263a}.hc button:hover,.hc button:active{transform:translateY(-4px)}.hc i{display:block;font-size:46px;font-style:normal}.hc b{display:block;font:italic 900 22px system-ui;margin:8px 0}.hb{padding:10px 18px;background:#111a2b;color:#fff;border:1px solid #148cff}</style>'));
+  const close=()=>hub.style.display='none';
+  const PAGES={
+    main:['Jogar',[['🌐','Jogar online','Partidas com outros jogadores',()=>showModes('online')],['🏆','Jogar ranqueada','Dispute patentes',()=>showModes('ranked')],['🎯','Treinamento','Pratique com bots',()=>showModes('train')]]],
+    online:['Jogar online',[['⚔️','Mata-mata em equipe','Elimine a equipe adversária. Jogar agora',()=>{close();$('quick').click()}]]],
+    ranked:['Ranqueada',[['🏆','Mata-mata ranqueado','Vale pontos de patente. Jogar',()=>{close();$('rankBtn').click()}]]],
+    train:['Treinamento',[['🎯','Treino com bots','Não conta na ranqueada. Jogar',()=>{close();$('train').click()}]]]
+  };
+  function showModes(k){
+    const [title,list]=PAGES[k], c=hub.querySelector('.hc');
+    hub.querySelector('h2').textContent=title; c.replaceChildren();
+    list.forEach(([i,n,d,f])=>{const b=el('<button><i>'+i+'</i><b>'+n+'</b>'+d+'</button>');b.onclick=f;c.appendChild(b)});
+    hub.querySelector('.hb').onclick=()=>k==='main'?close():showModes('main');
+    hub.style.display='block';
+  }
+  lb.append(hub);
+
 const src=play.querySelector('.maps canvas'), cv=card.querySelector('canvas');cv.width=src.width;cv.height=src.height;cv.getContext('2d').drawImage(src,0,0);
 window.rk=()=>{const p=rank.pts;$('cr').innerHTML=emblem(elite?6:tierOf(p),48)+(elite?'Lenda Suprema':rankName(p))+'<br>'+(above(p)<1500?above(p)%100+' / 100':p+' pontos')};
 rk();setInterval(rk,3000);
@@ -2750,14 +2716,12 @@ function draw(){
  Object.entries(F.ok).forEach(([id,n])=>{const x=on.get(id);row((x?x.n:n)+' · '+id+' · '+(x?(x.g?'Em partida':'Online'):'Offline'),!!x,[...(x&&!x.g?[['Convidar',()=>ask(id)]]:[]),['✕',()=>{delete F.ok[id];F.no[id]=1}]])});
  Object.entries(F.out).forEach(([id,n])=>row('Pedido enviado: '+n,on.has(id),[['Cancelar',()=>delete F.out[id]]]));
 }
-$('fadd').onclick=async()=>{
- const q=$('fq').value.trim();let hit=[...on].find(([id,x])=>id===q||x.n.toLowerCase()===q.toLowerCase());
- if(!hit&&/^\d{9}$/.test(q)){try{const j=await(await fetch('/api/find?id='+q)).json();if(j.id)hit=[j.id,{n:j.name}]}catch(e){}}
- const id=hit?hit[0]:q;
- $('fmsg').textContent=id===pid?'Esse é o seu próprio ID.':F.ok[id]||F.out[id]?'Já está na sua lista.':!hit&&id!==pid?'Nenhum jogador com esse ID.':(delete F.no[id],F.out[id]=hit?hit[1].n:q,store(),send(),'Pedido enviado. Ele aparece quando os dois estiverem online.');
+$('fadd').onclick=()=>{
+ const q=$('fq').value.trim(), hit=[...on].find(([id,x])=>id===q||x.n.toLowerCase()===q.toLowerCase()), id=hit?hit[0]:q;
+ $('fmsg').textContent=id===pid?'Esse é o seu próprio ID.':F.ok[id]||F.out[id]?'Já está na sua lista.':!hit&&!/^[a-z0-9]{8,10}$/.test(q)?'Não achei online. Use o ID.':(delete F.no[id],F.out[id]=hit?hit[1].n:q,store(),send(),'Pedido enviado. Ele aparece quando os dois estiverem online.');
  draw();
 };
-function send(){if(net)net.presence({old:oldPid,id:pid,n:$('nick').value.slice(0,14)||'Jogador',g:inGame?1:0,req:Object.keys(F.out),fr:Object.keys(F.ok),inv:invite}).catch(()=>{})}
+function send(){if(net)net.presence({id:pid,n:$('nick').value.slice(0,14)||'Jogador',g:inGame?1:0,req:Object.keys(F.out),fr:Object.keys(F.ok),inv:invite}).catch(()=>{})}
 // quem convida cria uma sala com senha aleatória e entra nela
 function ask(to){
  const mode=training()?'4':picks.mode, code='sq'+Math.random().toString(36).slice(2,9);
@@ -2771,8 +2735,6 @@ function tick(){
  const now=new Map();
  net.peers().forEach(p=>{const x=p.presence;if(!p.sameTab&&x&&x.id&&x.id!==pid&&Array.isArray(x.req)&&Array.isArray(x.fr))now.set(x.id,{...x,n:String(x.n).slice(0,14)})});
  on=now;
- // amizades antigas passam para o ID numérico
- on.forEach((x,id)=>{if(x.old&&x.old!==id){for(const k of ['ok','out','no'])if(F[k][x.old]){F[k][id]=F[k][x.old];delete F[k][x.old];store()}if(x.req.includes(oldPid))x.req.push(pid);if(x.fr.includes(oldPid))x.fr.push(pid)}});
  on.forEach((x,id)=>{
   if(F.out[id]&&(x.fr.includes(pid)||x.req.includes(pid))){F.ok[id]=x.n;delete F.out[id];store()}
   const v=x.inv;
@@ -2783,9 +2745,7 @@ function tick(){
  });
  send();if($('pFr').style.display==='block'&&document.activeElement!==$('fq'))draw();
 }
-const copy=()=>{navigator.clipboard?.writeText(pid).then(()=>feed('ID copiado'),()=>{});$('fmsg').textContent='ID copiado: '+pid};
-function showId(){$('myId').textContent=pid;for(const box of [$('myId').parentNode,document.querySelector('#pStats .box')]){if(!box||box.querySelector('.cid'))continue;const b=document.createElement('button');b.className='go small cid';b.textContent='Copiar ID '+pid;b.onclick=copy;const c=box.querySelector(':scope>.close');c?box.insertBefore(b,c):box.appendChild(b)}}
-roomApi.then(async api=>{if(!api)return;try{if(NET.uid){pid=NET.uid;showId()}net=await api.join('arena-amigos');send();setInterval(tick,2000)}catch(e){}});
+roomApi.then(async api=>{if(!api)return;try{net=await api.join('arena-amigos');send();setInterval(tick,2000)}catch(e){}});
 }
 </script>
 </body>
