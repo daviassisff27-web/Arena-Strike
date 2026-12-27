@@ -1054,8 +1054,52 @@ Object.assign(GUNS, {
   mp5:  { name:'MP5', damage:15, rate:90, mag:30, reload:1500, spread:.02, auto:true, fov:54, kick:.06, up:.004 },
   p90:  { name:'P90', damage:13, rate:75, mag:50, reload:2400, spread:.027, auto:true, fov:54, kick:.05, up:.003 },
   awm:  { name:'AWM', damage:68, rate:1500, mag:5, reload:3000, spread:.002, auto:false, fov:20, kick:.24, up:.05 },
-  m249: { name:'M249', damage:21, rate:110, mag:80, reload:4200, spread:.03, auto:true, fov:52, kick:.09, up:.006 }
+  m249: { name:'M249', damage:21, rate:110, mag:80, reload:4200, spread:.03, auto:true, fov:52, kick:.09, up:.006 },
+  groza: { name:'Groza', damage:28, rate:135, mag:30, reload:2100, spread:0.02, auto:true, fov:50, kick:0.09, up:0.009 },
+  famas: { name:'FAMAS', damage:20, rate:85, mag:25, reload:1900, spread:0.016, auto:true, fov:48, kick:0.09, up:0.006 },
+  thompson: { name:'Thompson', damage:18, rate:110, mag:40, reload:2200, spread:0.025, auto:true, fov:55, kick:0.09, up:0.006 },
+  vector: { name:'Vector', damage:12, rate:65, mag:33, reload:1500, spread:0.024, auto:true, fov:55, kick:0.05, up:0.003 },
+  kar98k: { name:'Kar98k', damage:60, rate:1200, mag:5, reload:2600, spread:0.003, auto:false, fov:24, kick:0.2, up:0.04 },
+  barrett: { name:'Barrett', damage:68, rate:1800, mag:4, reload:3600, spread:0.002, auto:false, fov:18, kick:0.3, up:0.07 },
+  pkm: { name:'PKM', damage:24, rate:120, mag:70, reload:4500, spread:0.03, auto:true, fov:52, kick:0.09, up:0.009 },
+  mac10: { name:'MAC-10', damage:11, rate:60, mag:28, reload:1300, spread:0.035, auto:true, fov:58, kick:0.05, up:0.004 }
 });
+// ---------- skins com desenho ----------
+const skinCache = [], baseMats = new Map();
+function skinArt(i) {
+  const cv = document.createElement('canvas'), lit = document.createElement('canvas'); cv.width = cv.height = lit.width = lit.height = 256;
+  const g = cv.getContext('2d'), e = lit.getContext('2d');
+  e.fillStyle = '#000'; e.fillRect(0,0,256,256);
+  let seed = i*97; const R = n => (seed = (seed*9301+49297) % 233280) / 233280 * n;
+  const bg = (...c) => { const gr = g.createLinearGradient(0,0,256,256); c.forEach((x,j) => gr.addColorStop(j/(c.length-1), x)); g.fillStyle = gr; g.fillRect(0,0,256,256); };
+  const blob = (color, n, size, sides) => { for (let k=0;k<n;k++) { const x = R(256), y = R(256); g.fillStyle = color; g.beginPath();
+    for (let a=0;a<sides;a++) { const r = size*(.4+R(1)), t = a/sides*6.283; g.lineTo(x+Math.cos(t)*r, y+Math.sin(t)*r*.6); } g.fill(); } };
+  const veins = (color, n, w) => [g,e].forEach(c => { seed = i*31; c.strokeStyle = color; c.lineWidth = w; c.shadowColor = color; c.shadowBlur = 8;
+    for (let k=0;k<n;k++) { let x = R(256), y = R(256); c.beginPath(); c.moveTo(x,y); for (let j=0;j<5;j++) c.lineTo(x += R(70)-20, y += R(60)-30); c.stroke(); } });
+  if (i === 1) { bg('#8a5a00','#ffd54a','#fff3b0','#e0a100','#8a5a00'); g.strokeStyle = '#6b4300'; g.lineWidth = 3;
+    for (let k=0;k<40;k++) { g.beginPath(); g.arc(R(256), R(256), 8+R(18), R(6), R(6)+4); g.stroke(); } }
+  if (i === 2) { bg('#2a0a52','#8b3dff','#3b1274'); blob('rgba(210,160,255,.55)',35,22,3); blob('rgba(40,0,90,.6)',25,20,3); veins('#e9c8ff',6,2); }
+  if (i === 3) { bg('#070b1c','#10183a'); veins('#00f0ff',12,4); seed = 5; veins('#ff2bd6',7,3); }
+  if (i === 4) { bg('#cdb27c','#d9c294'); blob('#a5854f',30,32,9); blob('#6e5a3a',18,22,9); blob('#efe0bb',20,16,9); }
+  if (i === 5) { bg('#4d6b2f','#5d7a37'); blob('#2c4220',35,32,9); blob('#6b5431',20,24,9); blob('#151c10',18,18,9); }
+  if (i === 6) { bg('#eaf8ff','#9fd4f5','#ffffff'); blob('#4f9fd8',22,28,4); blob('#1c4f86',10,20,3); blob('#ffffff',30,14,3); }
+  if (i === 7) { bg('#12020a','#3a0610','#12020a'); blob('#5c0a16',20,30,5); veins('#ff3b1f',11,5); veins('#ffc04a',5,2); }
+  const tex = [cv,lit].map(c => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; });
+  return new THREE.MeshPhongMaterial({ map:tex[0], emissive:0xffffff, emissiveMap:tex[1], shininess:i === 1 || i === 6 ? 120 : 50,
+    specular:i === 1 ? 0xfff0b0 : 0x777777, envMap, combine:THREE.MixOperation, reflectivity:i === 1 ? .35 : .12 });
+}
+function paintSkin(o, i) {
+  if (!baseMats.has(o.geometry)) {
+    baseMats.set(o.geometry, o.material);
+    const p = o.geometry.attributes.position, uv = new Float32Array(p.count*2);
+    for (let k=0;k<p.count;k++) { uv[k*2] = (p.getZ(k)+o.position.z)*2.6; uv[k*2+1] = (p.getY(k)+p.getX(k)+o.position.y)*5; }
+    o.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  }
+  o.material = i > 0 ? (skinCache[i] ||= skinArt(i)) : baseMats.get(o.geometry);
+}
+// skins animadas: o desenho corre pela arma
+setInterval(() => [1,2,3,7].forEach(i => { const m = skinCache[i]; if (!m) return; const t = performance.now()/1000;
+  m.map.offset.x = m.emissiveMap.offset.x = t*(i === 3 ? .35 : .12) % 1; }), 33);
 // reflections for the metal parts
 const envMap = new THREE.CubeTexture([0,1,2,3,4,5].map(i => {
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
@@ -1235,14 +1279,26 @@ const PARTS = {
   mp5:  [[.06,.08,.3,-.035,0,0],[.07,.07,.14,-.045,-.22,0],[.03,.03,.14,-.02,-.36,0],[.035,.19,.05,-.16,-.07,0,.35],[.018,.018,.2,-.02,.24,0],[.018,.018,.2,-.07,.24,0],[.04,.11,.03,-.045,.34,0],[.05,.04,.05,.025,-.26,0]],
   p90:  [[.075,.14,.5,-.06,.06,2],[.055,.035,.36,.03,-.03,0],[.08,.05,.14,-.14,-.12,2,-.2],[.028,.028,.1,-.035,-.25,0],[.03,.06,.04,.075,0,0],[.08,.09,.1,-.08,.28,0]],
   awm:  [[.07,.085,.42,-.045,.02,2],[.03,.03,.56,-.02,-.47,0],[.045,.045,.07,-.02,-.77,0],[.05,.05,.3,.065,0,0],[.075,.075,.06,.065,-.17,0],[.07,.07,.06,.065,.16,0],[.04,.09,.08,-.12,-.06,0],[.065,.12,.3,-.08,.34,2,.08],[.09,.015,.03,-.015,.1,0]],
-  m249: [[.09,.11,.36,-.045,0,0],[.04,.04,.34,-.02,-.36,0],[.07,.05,.18,-.07,-.27,3],[.13,.13,.13,-.17,-.06,3],[.018,.17,.018,-.14,-.46,0,.5],[.02,.04,.14,.055,-.12,0],[.06,.11,.25,-.06,.3,3],[.05,.02,.1,.022,.03,3]]
+  m249: [[.09,.11,.36,-.045,0,0],[.04,.04,.34,-.02,-.36,0],[.07,.05,.18,-.07,-.27,3],[.13,.13,.13,-.17,-.06,3],[.018,.17,.018,-.14,-.46,0,.5],[.02,.04,.14,.055,-.12,0],[.06,.11,.25,-.06,.3,3],[.05,.02,.1,.022,.03,3]],
+  groza: [[.08,.12,.42,-.05,.04,0],[.06,.05,.2,.04,-.06,0],[.035,.035,.2,-.03,-.27,0],[.05,.13,.07,-.16,.2,1,.3],[.06,.05,.16,-.09,-.17,1]],
+  famas: [[.07,.1,.48,-.04,.05,0],[.025,.05,.36,.06,-.03,0],[.025,.025,.25,-.025,-.31,0],[.04,.14,.06,-.15,.2,0],[.07,.12,.06,-.05,.3,2]],
+  thompson: [[.065,.08,.32,-.035,0,0],[.03,.03,.24,-.02,-.28,0],[.14,.14,.07,-.14,-.08,0],[.05,.09,.06,-.11,-.24,1,.2],[.055,.11,.24,-.08,.26,1,.15]],
+  vector: [[.07,.1,.22,-.03,-.02,0],[.065,.13,.1,-.12,-.1,3,-.25],[.035,.2,.05,-.19,.03,0],[.028,.028,.1,-.01,-.18,0],[.03,.05,.2,-.03,.2,3]],
+  kar98k: [[.06,.07,.55,-.05,-.08,1],[.024,.024,.5,-.01,-.55,0],[.045,.045,.26,.055,-.02,0],[.06,.06,.05,.055,-.16,0],[.06,.02,.02,-.01,.09,0],[.06,.12,.3,-.08,.32,1,.14]],
+  barrett: [[.09,.11,.5,-.045,0,0],[.04,.04,.55,-.02,-.52,0],[.08,.06,.09,-.02,-.83,0],[.06,.06,.34,.08,-.02,0],[.09,.09,.08,.08,-.2,0],[.06,.18,.11,-.17,-.09,3],[.08,.13,.25,-.06,.36,3]],
+  pkm: [[.085,.1,.38,-.045,0,0],[.03,.03,.45,-.015,-.4,0],[.12,.14,.14,-.18,-.05,2],[.06,.04,.2,-.07,-.28,1],[.04,.1,.28,-.08,.3,1,.12],[.015,.06,.015,.04,-.55,0]],
+  mac10: [[.07,.09,.24,-.035,0,0],[.04,.24,.055,-.18,.14,0],[.035,.035,.09,-.025,-.16,0],[.05,.02,.04,.02,-.02,0]]
 };
 const partMats = [0x2b2f36,0x8a4f23,0x4b6340,0xb89a62].map((color,i) => new THREE.MeshPhongMaterial({ color, shininess:i ? 15 : 70 }));
 const gloveMat = new THREE.MeshPhongMaterial({ color:0x23262b }), sleeveMat = new THREE.MeshPhongMaterial({ color:0x34507a });
 for (const [kind, list] of Object.entries(PARTS)) {
   const g = new THREE.Group();
   const add = (geo, mat, x, y, z, rx=0, ry=0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.rotation.set(rx,ry,0); m.frustumCulled = false; g.add(m); };
-  list.forEach(([w,h,d,y,z,c,rx]) => add(new THREE.BoxGeometry(w,h,d), partMats[c], 0, y, z, rx));
+  list.forEach(([w,h,d,y,z,c,rx]) => {
+    const tube = w === h && d > w*2; // canos e lunetas redondos
+    add(tube ? new THREE.CylinderGeometry(w/2,w/2,d,14) : new THREE.BoxGeometry(w,h,d), partMats[c], 0, y, z, tube ? Math.PI/2 : rx);
+    g.children[g.children.length-1].userData.metal = true;
+  });
   add(new THREE.BoxGeometry(.035,.1,.05), partMats[0], 0, -.12, .15, .3); // punho
   const arm = (x,y,z,rx,ry) => { add(new THREE.SphereGeometry(.043,10,8), gloveMat, x, y, z); add(new THREE.CylinderGeometry(.04,.06,.36,10), sleeveMat, x+Math.sin(ry)*.17, y-.09, z+.14, 1.1, ry); };
   arm(.015,-.125,.165,0,.5); arm(-.025,-.09,-.22,0,-.7);
@@ -1258,7 +1314,7 @@ const flashMat = new THREE.SpriteMaterial({ map: canvasTex(128,128,g => {
 }, false), blending: THREE.AdditiveBlending, depthWrite:false });
 const muzzle = new THREE.Sprite(flashMat); muzzle.visible = false; vmScene.add(muzzle);
 const muzzleLight = new THREE.PointLight(0xffb347, 0, 2.5); vmScene.add(muzzleLight);
-const MUZZLE_F = { scar:.62, ump:.53, deagle:.27, doze:.66, ak47:.63, m4a1:.58, mp5:.44, p90:.31, awm:.82, m249:.55 };
+const MUZZLE_F = { scar:.62, ump:.53, deagle:.27, doze:.66, ak47:.63, m4a1:.58, mp5:.44, p90:.31, awm:.82, m249:.55, groza:.38, famas:.45, thompson:.41, vector:.24, kar98k:.81, barrett:.88, pkm:.63, mac10:.21 };
 const brass = new THREE.MeshPhongMaterial({ color:0xd8a83a, shininess:90, specular:0xfff0b0 });
 const shellGeo = new THREE.CylinderGeometry(.008,.008,.032,8);
 const shells = Array.from({ length:10 }, () => { const m = new THREE.Mesh(shellGeo, brass); m.visible = false; vmScene.add(m); return { m, v:V(), t:0 }; });
@@ -1288,7 +1344,10 @@ const mix = (base, o) => ({ ...SHOTS[base], ...o });
 Object.assign(SHOTS, {
   ak47: mix('scar', { cut:3800, f0:115, bk:2.8, len:1.1 }), m4a1: mix('scar', { cut:6500, f0:180, body:.05 }),
   mp5: mix('ump', { cut:4300, f0:155 }), p90: mix('ump', { cut:5600, f0:190, len:.45 }),
-  awm: mix('deagle', { len:1.8, f0:90, th:.25, tail:.6, tlk:2, click:.3 }), m249: mix('scar', { cut:2900, f0:105, bk:3, body:.09 })
+  awm: mix('deagle', { len:1.8, f0:90, th:.25, tail:.6, tlk:2, click:.3 }), m249: mix('scar', { cut:2900, f0:105, bk:3, body:.09 }),
+  groza: mix('scar', { cut:3500, f0:125 }), famas: mix('scar', { cut:6000, f0:165 }), thompson: mix('ump', { cut:2600, f0:100, bk:2.6 }),
+  vector: mix('ump', { cut:6200, f0:210, len:.4 }), mac10: mix('ump', { cut:5000, f0:175, len:.4 }), pkm: mix('scar', { cut:2500, f0:92, bk:3.2 }),
+  kar98k: mix('deagle', { len:1.5, f0:130, tail:.5, click:.28 }), barrett: mix('deagle', { len:2, f0:70, th:.3, tk:2.4, tail:.7 })
 });
 function makeShot(o) {
   const sr = ac.sampleRate, n = sr*o.len|0, dry = new Float32Array(n), a2 = 1-Math.exp(-2*Math.PI*800/sr);
@@ -1901,7 +1960,7 @@ function refresh() {
   document.querySelectorAll('[data-s]').forEach(i => { i.value = cfg[i.dataset.s]; i.previousElementSibling.firstElementChild.textContent = i.value; });
   Object.values(gunModels).forEach(m => m.traverse(o => {
     if (o.material === metalMat) o.userData.metal = true;
-    if (o.userData.metal) { o.material = metalMat.clone(); const look = SKINS[previewSk ?? cfg.sk] || SKINS[0]; o.material.color.set(look.color); o.material.emissive.set(look.glow || 0); }
+    if (o.userData.metal) paintSkin(o, previewSk ?? +cfg.sk);
   }));
   scene.fog.far = +cfg.dist; scene.fog.near = Math.min(24, cfg.dist*.4);
 }
@@ -2134,6 +2193,9 @@ $('quit').addEventListener('click', () => {
 // ---------- lobby ----------
 const gunSeg = document.querySelector('.seg[data-k=gun]');
 gunSeg.classList.add('wrap');
+const viewSeg = document.querySelector('.seg[data-c=view]');
+Object.keys(PARTS).forEach(k => { const v = document.createElement('button'); v.dataset.v = k; v.textContent = GUNS[k].name; viewSeg.appendChild(v); });
+Object.keys(PARTS).forEach(k => { const c = document.createElement('button'); c.dataset.g = k; c.textContent = GUNS[k].name; $('chGun').appendChild(c); });
 Object.keys(PARTS).forEach(k => { const b = document.createElement('button'); b.dataset.v = k; b.textContent = `${GUNS[k].name} (${GUNS[k].damage})`; gunSeg.appendChild(b); });
 document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -2174,7 +2236,7 @@ async function checkElite() {
   rk();
 }
 $('rankBtn').addEventListener('click', async () => { await checkElite(); showRank(); });
-roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔' : 'Online indisponível neste acesso. Use o treino com bots.');
+roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v11' : 'Online indisponível neste acesso. Use o treino com bots.');
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
   me.name = $('nick').value.trim().slice(0,14) || 'Jogador';
@@ -2320,7 +2382,7 @@ document.querySelector('[data-p=pBox]').addEventListener('click', () => { inv = 
 boxBadge();
 const mark = (id, b) => [...$(id).children].forEach(x => x.classList.toggle('sel', x === b));
 $('chAnim').onclick = e => { const b = e.target.closest('button'); if (b) { pose = b.dataset.a; poseT = 0; mark('chAnim', b); } };
-$('chGun').onclick = e => { const b = e.target.closest('button'); if (b) { showGun = b.dataset.g; cfg.view = 'hero'; refresh(); mark('chGun', b); } };
+$('chGun').onclick = e => { const b = e.target.closest('button'); if (b) { showGun = b.dataset.g; cfg.view = PARTS[showGun] ? showGun : 'hero'; if (PARTS[showGun]) gunSeg.querySelector(`[data-v=${showGun}]`).click(); refresh(); mark('chGun', b); } };
 $('pSkins').addEventListener('pointerdown', e => { if (e.target === $('pSkins')) { dragX = e.clientX; $('pSkins').setPointerCapture(e.pointerId); } });
 $('pSkins').addEventListener('pointermove', e => { if (dragX !== null) { spin += (e.clientX-dragX)*.012; dragX = e.clientX; } });
 ['pointerup','pointercancel'].forEach(n => $('pSkins').addEventListener(n, () => dragX = null));
@@ -2342,7 +2404,7 @@ function drawLobby(now) {
   hero.scale.setScalar(1 - swapT*swapT*.35);
   const skinsOpen = $('lobby').classList.contains('skin'), want = skinsOpen && cfg.view !== 'hero' ? cfg.view + (previewSk ?? cfg.sk) : '';
   if (want !== viewKey) { if (gunView) stage.remove(gunView); gunView = null; viewKey = want;
-    if (want) { gunView = new THREE.Group(); const m = gunModels[cfg.view].clone(); m.visible = true; m.position.set(0,.12,.15); m.rotation.set(0,0,0); gunView.add(m); gunView.scale.setScalar(2); gunView.position.set(0,1,1.2); stage.add(gunView); } }
+    if (want) { gunView = new THREE.Group(); const m = gunModels[cfg.view].clone(); m.visible = true; m.position.set(0,.12,.15); m.rotation.set(0,0,0); m.children.forEach(c => { if (c.material === gloveMat || c.material === sleeveMat) c.visible = false; }); gunView.add(m); gunView.scale.setScalar(2); gunView.position.set(0,1,1.2); stage.add(gunView); } }
   if (gunView) gunView.rotation.y = 1.57 + Math.sin(now*.001)*.7;
   hero.visible = !gunView;
   stageCam.aspect = innerWidth/innerHeight;
@@ -2466,7 +2528,7 @@ function step(dt, now) {
     scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i,1);
   }
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = matched?.bot ? 'Ranqueada contra bots · v10' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = matched?.bot ? 'Ranqueada contra bots · v11' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function loop() {
   requestAnimationFrame(loop);
