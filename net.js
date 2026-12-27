@@ -8,7 +8,8 @@ box.innerHTML='<b>Arena Strike 3D</b><input type="text" placeholder="Nome de jog
 document.body.append(box);
 const [user,pass]=box.querySelectorAll('input'),[bIn,bNew,bOff]=box.querySelectorAll('button'),msg=box.querySelector('span');
 box.querySelectorAll('button').forEach(b=>b.style.padding='10px');
-const notify=R=>R.peersFn?.({peers:[{peer:id,sameTab:true,presence:R.mine},...[...R.others].map(([peer,presence])=>({peer,presence}))]});
+const list=R=>[{peer:id,sameTab:true,isMe:true,presence:R.mine},...[...R.others].map(([peer,p])=>({peer,sameTab:false,isMe:false,presence:p||{}}))];
+const notify=R=>R.watch.forEach(f=>f({peers:list(R),joined:[],left:[],updated:[]}));
 function drop(p){pcs.get(p)?.pc.close();pcs.get(p)?.audio.remove();pcs.delete(p)}
 function peer(to){
   const pc=new RTCPeerConnection({iceServers:ice}),audio=document.body.appendChild(new Audio());audio.autoplay=true;
@@ -27,9 +28,9 @@ async function rtc(from,d){
 const NET=window.NET={
   ready:new Promise(r=>done=r),onRank:null,
   join:name=>new Promise(ok=>{
-    const R={mine:null,others:new Map(),on:{}};rooms.set(name,R);
-    R.api={name,presence:async d=>{R.mine=d;send({t:'pres',r:name,d})},emit:async(topic,d)=>{send({t:'emit',r:name,topic,d})},
-      on:(t,f)=>R.on[t]=f,onPeers:f=>{R.peersFn=f;notify(R)},leave:async()=>{rooms.delete(name);send({t:'leave',r:name});[...pcs.keys()].forEach(drop)}};
+    const R={mine:{},others:new Map(),on:{},watch:new Set()};rooms.set(name,R);
+    R.api={name,presence:async d=>{R.mine={...R.mine,...d};for(const k in d)if(d[k]===null)delete R.mine[k];send({t:'pres',r:name,d:R.mine})},peers:()=>list(R),emit:async(topic,d)=>{send({t:'emit',r:name,topic,d})},
+      on:(t,f)=>{(R.on[t]||=[]).push(f)},onPeers:f=>{R.watch.add(f);setTimeout(()=>f({peers:list(R),joined:[],left:[],updated:[]}));return()=>R.watch.delete(f)},leave:async()=>{rooms.delete(name);send({t:'leave',r:name});if(!name.startsWith('mm-'))[...pcs.keys()].forEach(drop)}};
     R.ok=ok;send({t:'join',r:name});
   }),
   start:(room,n)=>send({t:'start',r:room.name,n}),
@@ -54,7 +55,7 @@ function connect(token){
     if(m.t==='p')R.others.set(m.peer,m.d);
     if(m.t==='gone')R.others.delete(m.peer);
     if(m.t==='p'||m.t==='gone')notify(R);
-    if(m.t==='msg')R.on[m.topic]?.({data:m.data,peer:m.peer,sameTab:m.peer===id});
+    if(m.t==='msg')R.on[m.topic]?.forEach(f=>f({data:m.data,peer:m.peer,sameTab:m.peer===id}));
   };
 }
 async function login(path){
@@ -76,7 +77,7 @@ async function refresh(){
   catch{table.textContent='';row(['Sem conexão.'])}
 }
 top.querySelector('button').onclick=()=>{clearInterval(timer);top.style.display='none'};
-function button(parent,text,fn){const b=document.createElement('button');b.className='go small';b.textContent=text;b.onclick=fn;parent.insertBefore(b,parent.querySelector('.close'))}
+function button(parent,text,fn){const b=document.createElement('button');b.className='go small';b.textContent=text;b.onclick=fn;const c=parent.querySelector(':scope>.close');c?parent.insertBefore(b,c):parent.append(b)}
 button(document.querySelector('#pRank .box'),'Ranking mundial',()=>{top.style.display='flex';refresh();clearInterval(timer);timer=setInterval(refresh,5000)});
 button(document.querySelector('#pStats .box'),'Sair da conta',()=>{localStorage.removeItem('arena_token');localStorage.removeItem('arena_rank');location.reload()});
 const saved=localStorage.getItem('arena_token');if(saved&&navigator.onLine)connect(saved);

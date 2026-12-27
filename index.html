@@ -212,6 +212,7 @@ header h1{order:-1;display:block!important;font-size:19px;line-height:.85;width:
 <div id="upRank"></div><div id="bar"><b id="selName" style="display:block;touch-action:none;padding:4px">☰ Arraste um controle</b><label>Tamanho</label><input id="hSize" type="range" min="0.6" max="1.8" step="0.05"><label>Opacidade</label><input id="hOp" type="range" min="0.2" max="1" step="0.05"><button id="h2">2º disparo</button><button id="hReset">Restaurar padrão</button><button id="hSave">Salvar HUD</button></div>
 <div class="over" id="rotate"><h2>Vire o celular</h2><p>O jogo foi feito para a tela deitada.</p></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="net.js"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
@@ -1817,7 +1818,7 @@ $('sens').addEventListener('input', () => {
 });
 $('resume').addEventListener('click', () => $('menu').style.display = 'none');
 $('quit').addEventListener('click', () => {
-  if (inGame && ranked && fair && lastScore[1-me.team] > lastScore[me.team]) rankResult(false);
+  
   fair = false;
   inGame = false; firing = false; micOff(); room?.leave().catch(() => {}); room = null; online = false;
   [...peers.keys()].forEach(dropPeer); clearBots();
@@ -1887,12 +1888,14 @@ document.querySelector('[data-k=mode]').addEventListener('click', e => {
 });
 
 // ---------- ranked ----------
-const TIERS = [['Bronze','#c07a42'],['Prata','#cbd5e0'],['Ouro','#f5bd30'],['Platina','#72dcc8'],['Diamante','#62c4ff'],['Lendário','#ff4a5c']];
+const TIERS = [['Bronze','#c07a42'],['Prata','#cbd5e0'],['Ouro','#f5bd30'],['Platina','#72dcc8'],['Diamante','#62c4ff'],['Lendário','#ff4a5c'],['Lenda Suprema','#b36bff']];
+let elite = false;
+const above = p => Math.max(0, p - 1000); // 1000 pontos = Bronze I
 let rank = { pts:0, season:'', hist:[], past:[] };
 try { Object.assign(rank, JSON.parse(localStorage.getItem('arena_rank2'))); } catch(e) {}
 const saveRank = () => { try { localStorage.setItem('arena_rank2', JSON.stringify(rank)); } catch(e) {} };
-const tierOf = p => Math.min(5, p/300|0);
-const rankName = p => TIERS[tierOf(p)][0] + (p < 1500 ? ' ' + 'I'.repeat((p%300/100|0)+1) : '');
+const tierOf = p => Math.min(5, above(p)/300|0);
+const rankName = p => TIERS[tierOf(p)][0] + (above(p) < 1500 ? ' ' + 'I'.repeat((above(p)%300/100|0)+1) : '');
 function emblem(t, w=90) {
   const c = TIERS[t][1], wing = t > 1 ? `<path d="M22 30L2 18l6 22 14 10zM78 30l20-12-6 22-14 10z" fill="${c}" opacity=".7"/>` : '';
   const crown = t > 3 ? `<path d="M30 14l8-12 12 9 12-9 8 12z" fill="${c}"/>` : '';
@@ -1902,7 +1905,7 @@ function emblem(t, w=90) {
 // a season lasts three months; a new one keeps 60% of the points
 function checkSeason() {
   const d = new Date(), id = d.getFullYear() + ' T' + ((d.getMonth()/3|0)+1);
-  if (rank.season && rank.season !== id) { rank.past.unshift({ s:rank.season, p:rank.pts }); rank.pts = Math.floor(rank.pts*.6); }
+  if (rank.season && rank.season !== id) { rank.past.unshift({ s:rank.season, p:rank.pts }); rank.pts = Math.floor(1000 + (rank.pts-1000)*.6); }
   rank.season = id; saveRank();
 }
 function rankResult(won) {
@@ -1918,8 +1921,8 @@ function rankResult(won) {
 }
 function showRank() {
   checkSeason();
-  const t = tierOf(rank.pts), p = rank.pts, legend = p >= 1500;
-  $('rankNow').innerHTML = `${emblem(t)}<h3 style="color:${TIERS[t][1]}">${rankName(p)}</h3><div>${p} pontos, temporada ${+rank.season.slice(0,4)} ${rank.season.slice(5,7)}</div><div class="track"><div style="height:100%;width:${legend ? 100 : p%100}%;background:${TIERS[t][1]}"></div></div><small>${legend ? 'Patente máxima' : 'Faltam ' + (100 - p%100) + ' pontos para ' + rankName(p - p%100 + 100)}</small>`;
+  const t = elite ? 6 : tierOf(rank.pts), p = rank.pts, legend = above(p) >= 1500;
+  $('rankNow').innerHTML = `${emblem(t)}<h3 style="color:${TIERS[t][1]}">${elite ? 'Lenda Suprema' : rankName(p)}</h3><div>${p} pontos, temporada ${+rank.season.slice(0,4)} ${rank.season.slice(5,7)}</div><div class="track"><div style="height:100%;width:${legend ? 100 : above(p)%100}%;background:${TIERS[t][1]}"></div></div><small>${legend ? 'Patente máxima' : 'Faltam ' + (1100 + above(p) - above(p)%100 - p) + ' pontos para ' + rankName(1100 + above(p) - above(p)%100)}</small>`;
   $('rankMore').innerHTML = `<label>Patentes</label><div style="display:flex">${TIERS.map((x,i) => `<small style="flex:1">${emblem(i,40)}<br>${x[0]}</small>`).join('')}</div><label>Últimas partidas</label>${rank.hist.map(h => `<div>${h.won ? 'Vitória' : 'Derrota'} ${h.d > 0 ? '+' : ''}${+h.d}</div>`).join('') || '<small>Nenhuma ainda</small>'}<label>Temporadas anteriores</label>${rank.past.map(x => `<div>${emblem(tierOf(+x.p),32)} ${rankName(+x.p)}</div>`).join('') || '<small>Esta é a primeira</small>'}`;
 }
 $('rankBtn').addEventListener('click', showRank);
@@ -1999,7 +2002,7 @@ async function mmPlay(t) {
     const limit = Date.now() + 20000;
     const wait = setInterval(() => {
       if (matched !== g) return clearInterval(wait);
-      if (peers.size === t.n*2 - 1) { clearInterval(wait); $('mm').style.display = 'none'; g.end = performance.now() + ROUND*1000; fair = true; me.k = me.d = 0; respawn(); }
+      if (peers.size === t.n*2 - 1) { clearInterval(wait); $('mm').style.display = 'none'; g.end = performance.now() + ROUND*1000; NET.start(room, g.n); fair = true; me.k = me.d = 0; respawn(); }
       else if (Date.now() > limit) { clearInterval(wait); career.m--; save(); $('quit').click(); mmStart(t.n); }
     }, 300);
   } catch(e) { $('quit').click(); mmShow('FALHA AO CONECTAR', 'Volte e procure de novo.'); $('mmCancel').textContent = 'VOLTAR'; }
@@ -2088,7 +2091,19 @@ document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e
   picks[seg.dataset.k] = b.dataset.v;
 }));
 $('nick').value = 'Jogador' + (100 + Math.random()*900 | 0);
-const roomApi = window.claude?.use ? window.claude.use('room').catch(() => null) : Promise.resolve(null);
+const roomApi = NET.ready;
+NET.onRank = (pts, delta, won) => {
+  const before = rank.pts, d = new Date(); rank.pts = pts; rank.season = d.getFullYear() + ' T' + ((d.getMonth()/3|0)+1);
+  if (delta !== undefined) { rank.hist.unshift({ won, d:delta }); rank.hist.length = Math.min(10, rank.hist.length); feed(`Ranqueada: ${delta >= 0 ? '+' : ''}${delta} pontos`);
+    if ((above(pts)/100|0) > (above(before)/100|0) && above(before) < 1500) { $('upRank').innerHTML = emblem(tierOf(pts), 150) + '<div>Subiu para ' + rankName(pts) + '</div>'; $('upRank').style.display = 'flex'; setTimeout(() => $('upRank').style.display = 'none', 3500); } }
+  saveRank(); checkElite();
+};
+async function checkElite() {
+  try { const r = await fetch('/api/top', { headers:{ Authorization:'Bearer ' + localStorage.getItem('arena_token') } });
+    if (r.ok) elite = (await r.json()).some(u => u.me && u.elite); } catch(e) {}
+  rk();
+}
+$('rankBtn').addEventListener('click', async () => { await checkElite(); showRank(); });
 roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔' : 'Online indisponível neste acesso. Use o treino com bots.');
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
@@ -2273,7 +2288,7 @@ const clock = new THREE.Clock();
 let netAcc = 0, frames = 0, fpsAt = 0, bannerUntil = 0, lastScore = [0,0];
 let slot = 0, sub = 0;
 function endMatch(a, b, now) {
-  if (ranked && fair && a !== b) rankResult((a > b ? 0 : 1) === me.team);
+  if (matched && fair && a !== b && room) NET.result(room, a, b, me.k, me.d);
   fair = false;
   $('banner').textContent = (a === b ? 'Empate' : (a > b ? 0 : 1) === me.team ? 'VITÓRIA' : 'DERROTA') + `  ${a} x ${b}`;
   $('banner').style.display = 'block'; bannerUntil = now + 4000;
@@ -2420,7 +2435,7 @@ const inventory=t=>{document.querySelector('[data-p=pSkins]').click();if(t)docum
 const card=el('<div id="card"><b>PARTIDA RANQUEADA</b><div id="cr"></div><small style="clear:both">Mapa aleatório</small><canvas></canvas><button id="go">JOGAR ▶</button></div>');
 lb.append(side,card,play);
 const src=play.querySelector('.maps canvas'), cv=card.querySelector('canvas');cv.width=src.width;cv.height=src.height;cv.getContext('2d').drawImage(src,0,0);
-const rk=()=>{const p=rank.pts;$('cr').innerHTML=emblem(tierOf(p),48)+rankName(p)+'<br>'+(p<1500?p%100+' / 100':p+' pontos')};
+const rk=()=>{const p=rank.pts;$('cr').innerHTML=emblem(elite?6:tierOf(p),48)+(elite?'Lenda Suprema':rankName(p))+'<br>'+(above(p)<1500?above(p)%100+' / 100':p+' pontos')};
 rk();setInterval(rk,3000);
 card.querySelector('#go').onclick=()=>$('rankBtn').click();
 CHARS.forEach((c,i)=>{const b=$('chDots').children[i];b.textContent=c.name+'\n'+c.rar;b.style.whiteSpace='pre'});
