@@ -71,12 +71,14 @@ function connect(token){
   ws=new WebSocket(location.origin.replace(/^http/,'ws')+'/ws');
   ws.onopen=()=>send({t:'auth',token});
   setInterval(()=>send({t:'ping'}),10000);
-  ws.onclose=()=>{box.style.display='flex';msg.textContent='Conexão perdida. Feche e abra o jogo.'};
+  let why='';ws.onclose=()=>{box.style.display='flex';msg.textContent=why||'Conexão perdida. Feche e abra o jogo.'};
   ws.onmessage=v=>{const m=JSON.parse(v.data),R=rooms.get(m.r);
     if(m.t==='denied'){localStorage.removeItem('arena_token');location.reload()}
     if(m.t==='hello'){NET.uid=m.uid;id=m.id;ice=m.ice;box.style.display='none';const n=document.getElementById('nick');n.value=m.name;n.readOnly=true;NET.onRank?.(m.pts);done(NET)}
     if(m.t==='rank')NET.onRank?.(m.pts,m.delta,m.won);
     if(m.t==='rtc')rtc(m.from,m.d).catch(console.warn);
+    if(m.t==='kick')why=m.why;
+    if(m.t==='closed'){alert('A sala foi encerrada pela administração.');location.reload()}
     if(m.t==='ann')alert('📢 '+m.text);
     if(!R)return;
     if(m.t==='joined'){m.list.forEach(x=>R.others.set(x.peer,x.presence));R.ok(R.api)}

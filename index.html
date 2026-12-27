@@ -3237,7 +3237,7 @@ async function act(it){
 function take(j){srv=j;inv=loadInv();let n=false;
  j.own.forEach(k=>{const [t,i]=k.split(':');if(inv[t]&&!inv[t].includes(+i)){inv[t].push(+i);n=true}});if(n)saveInv();
  if(st().aura&&!j.own.includes('au:'+st().aura)){st().aura='';keep()}
- paint();boss.hidden=!j.role}
+ paint();boss.hidden=!j.role;boss.textContent=j.role==='owner'?'👑 PAINEL DO DONO':'🛡 MODERAÇÃO'}
 const sync=()=>api('shop').then(j=>{take(j);if(shownAura!==st().aura&&pane.style.display!=='block')setAura(st().aura)}).catch(e=>{msg=e.message});
 const btn=(text,fn,to)=>{const b=document.createElement('button');b.textContent=text;b.onclick=fn;to.appendChild(b);return b};
 function draw(){
@@ -3256,24 +3256,44 @@ nav.onclick=()=>{inv=loadInv();ask=null;msg='';pane.style.display='block';lb.cla
 setInterval(()=>{if(cat==='bm'&&pane.style.display==='block')box.children[2].textContent=msg||'Ofertas com 30% OFF · terminam em '+left()},1000);
 $('side').insertBefore(nav,$('side').children[1]);
 // painel do dono: o servidor confere a permissão em cada ação
-const boss=document.createElement('button');boss.textContent='👑 DONO';boss.hidden=true;$('side').appendChild(boss);
-const adm=document.createElement('div');adm.className='panel';adm.id='pAdm';adm.innerHTML='<div class="box" style="max-height:100%;overflow:auto;touch-action:pan-y"></div>';lb.appendChild(adm);
-let sel='';
-async function admin(act,v){const b=adm.firstChild;let j,err='';
- try{j=await api('admin',{id:sel,do:act,v})}catch(e){err=e.message;try{j=await api('admin',{id:sel})}catch{j={players:[],log:[],items:[]}}}
- b.innerHTML='<h3>PAINEL DO DONO</h3><p class="note"></p>';b.children[1].textContent=err||'Seu ID: '+srv.uid;
- const add=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;b.appendChild(e);return e};
- const field=(ph)=>{const i=add('input','');i.type='text';i.placeholder=ph;return i};
- const q=field('ID do jogador');q.value=sel;btn('Buscar',()=>{sel=q.value.trim();admin()},b);
- const p=j.player;
- if(p){add('p',p.name+' · '+p.id+' · 🪙'+p.gold+' · '+p.pts+' pts · '+p.w+'V/'+p.l+'D'+(p.banned?' · BANIDO':'')+(p.role?' · '+p.role:''));add('small',p.items.join(', '));
-  const g=field('Ouro (use - para tirar)');btn('Aplicar Ouro',()=>admin('gold',g.value),b);
-  const o=add('select','');j.items.forEach(k=>{const x=document.createElement('option');x.textContent=k;o.appendChild(x)});
-  btn('Dar item',()=>admin('give',o.value),b);btn(p.banned?'Desbanir':'Banir',()=>admin('ban'),b);btn('Tornar/tirar admin',()=>admin('admin'),b)}
- const m=field('Anúncio para todos');btn('Enviar anúncio',()=>admin('announce',m.value),b);
- add('h4','Jogadores');j.players.forEach(x=>btn((x.online?'🟢 ':'⚪ ')+x.name+' · '+x.id+(x.banned?' ⛔':''),()=>{sel=x.id;admin()},b));
- add('h4','Histórico');j.log.forEach(t=>add('p',t));btn('Voltar',()=>adm.style.display='none',b)}
-boss.onclick=()=>{adm.style.display='block';admin()};
+const boss=document.createElement('button');boss.hidden=true;$('side').appendChild(boss);
+const css=document.createElement('style');css.textContent=`#pAdm{position:fixed;inset:0;z-index:90;display:none;background:#090909;color:#f3e9c8;font:14px system-ui}#pAdm.on{display:flex}
+#pAdm nav{width:112px;flex:none;border-right:1px solid #d4af37;overflow:auto;padding:6px}#pAdm main{flex:1;overflow:auto;touch-action:pan-y;padding:10px}
+#pAdm button,#pAdm input,#pAdm select{margin:3px;padding:8px;background:#161616;color:#f3e9c8;border:1px solid #806a20;border-radius:6px;font:inherit}
+#pAdm nav button{display:block;width:100%;margin:0 0 6px}#pAdm .sel{background:#d4af37;color:#000}#pAdm .card{display:inline-block;border:1px solid #d4af37;border-radius:8px;padding:10px;margin:4px;min-width:90px}`;document.head.append(css);
+const adm=document.createElement('div');adm.id='pAdm';const side=document.createElement('nav'),main=document.createElement('main');adm.append(side,main);document.body.append(adm);
+let tab='Início',sel='',find='',A=null,warn='';
+async function call(act,o={}){warn='';try{A=await api('admin',{id:sel,do:act,...o});if(act)warn='✔ Feito'}catch(e){warn=e.message;try{A=await api('admin',{id:sel})}catch{}}render()}
+const el=(tag,text,to=main)=>{const e=document.createElement(tag);e.textContent=text;to.append(e);return e};
+const inp=(ph,to=main)=>{const i=el('input','',to);i.placeholder=ph;return i};
+const pick=list=>{const s=el('select','');list.forEach(([v,t])=>el('option',t,s).value=v);return s};
+const label=k=>{const[t,i]=k.split(':');return t==='ch'?'Personagem '+CHARS[i]?.name:t==='sk'?'Skin '+SKINS[i]?.name:'Aura '+(AURAS.find(a=>a[0]===i)?.[1]||i)};
+function render(){side.textContent=main.textContent='';if(!A)return el('p',warn||'Carregando...');
+ const own=A.role==='owner',can=p=>A.perms.includes(p);
+ ['Início','Jogadores','Salas',can('announce')&&'Anúncios',can('bonus')&&'Eventos','Histórico'].filter(Boolean).forEach(t=>{const b=btn(t,()=>{tab=t;warn='';render()},side);if(t===tab)b.className='sel'});
+ btn('Fechar',()=>adm.className='',side);el('h3',tab);el('p',warn);
+ if(tab==='Início')Object.entries(A.stats).forEach(([k,v])=>{const c=el('div','');c.className='card';el('div',k,c);el('h2',v,c)});
+ if(tab==='Jogadores'){const p=A.player;
+  if(p){el('h4',p.name+' · ID '+p.id+(p.role?' · '+p.role:''));el('p','🪙 '+p.gold+' · '+p.pts+' pts · '+p.w+'V/'+p.l+'D'+(p.banned?' · BANIDO: '+p.why:''));
+   el('p','Estatísticas: '+(Object.entries(p.stats).map(([k,v])=>k+' '+v).join(', ')||'nenhuma'));el('p','Inventário: '+(p.items.map(label).join(', ')||'vazio'));
+   const why=inp('Motivo'),h=inp('Horas (0 = permanente)');h.type='number';
+   if(can('ban'))btn(p.banned?'Desbanir':'Banir',()=>{if(p.banned)call('unban');else call('ban',{v:why.value,h:h.value})},main);
+   if(can('kick'))btn('Expulsar',()=>call('kick',{v:why.value}),main);
+   if(can('gold')){el('br','');const g=inp('Ouro (- retira)');g.type='number';btn('Aplicar Ouro',()=>call('gold',{v:g.value}),main)}
+   if(can('give')){el('br','');const s=pick(A.items.map(k=>[k,label(k)]));btn('Liberar item',()=>call('give',{v:s.value}),main)}
+   if(own&&p.role!=='owner'){el('h4','Cargo e permissões');const s=pick([['','Jogador'],['mod','Moderador'],['admin','Administrador']]);s.value=p.role;
+    const boxes=A.all.map(x=>{const l=el('label',' '+x+' '),c=document.createElement('input');c.type='checkbox';c.value=x;c.checked=p.perms.includes(x);l.prepend(c);return c});
+    btn('Salvar cargo',()=>call('role',{v:s.value,perms:boxes.filter(c=>c.checked).map(c=>c.value)}),main)}
+   el('h4','Transações');p.hist.forEach(t=>el('div',t))}
+  const q=inp('Buscar por ID ou nome'),list=document.createElement('div'),only=pick([['','Todos'],['online','Online'],['banned','Banidos']]);main.append(list);q.value=find;
+  const show=()=>{find=q.value.toLowerCase();list.textContent='';A.players.filter(x=>(x.id+x.name).includes(find)&&(!only.value||x[only.value])).slice(0,100).forEach(x=>btn((x.online?'🟢 ':'⚪ ')+x.name+' · '+x.id+(x.banned?' ⛔':''),()=>{sel=x.id;call()},list))};
+  q.oninput=only.onchange=show;show()}
+ if(tab==='Salas'){if(!A.rooms.length)el('p','Nenhuma sala aberta.');A.rooms.forEach(r=>{el('p',r.r+(r.match?' · em partida':'')+' — '+r.who.join(', '));if(can('rooms'))btn('Encerrar',()=>call('rooms',{v:r.r}),main)})}
+ if(tab==='Anúncios'){const m=inp('Mensagem');btn('Enviar a todos online',()=>call('announce',{v:m.value}),main)}
+ if(tab==='Eventos'){el('p',A.bonus?'Ativo: Ouro x'+A.bonus.x+' até '+new Date(A.bonus.until).toLocaleString():'Nenhum bônus ativo.');const x=inp('Multiplicador (1 a 3)'),h=inp('Duração em horas');btn('Ativar bônus de Ouro',()=>call('bonus',{v:x.value,h:h.value}),main)}
+ if(tab==='Histórico')A.log.forEach(t=>el('p',t))}
+boss.onclick=()=>{adm.className='on';render();call()};
+setInterval(()=>{if(adm.className&&(tab==='Início'||tab==='Salas'))call()},5000);
 paint();setAura(st().aura);sync();setInterval(()=>{if(!inGame)sync()},15000);
 }
 
