@@ -1579,8 +1579,8 @@ function updateBots(dt, now) {
       dir = V(n.z*b.side, 0, -n.x*b.side).addScaledVector(n, td < 4 ? -.7 : .25).normalize();
       if (Math.random() < dt*.8) b.side *= -1;
       b.path = [];
-    } else if (near) {
-      if (now > b.think || !b.path.length) { b.path = path(b.pos, near.pos); b.think = now + 700 + Math.random()*500; }
+    } else if (near || dom.on) {
+      if (now > b.think || !b.path.length) { b.path = path(b.pos, dom.on ? domGoal(b) : near.pos); b.think = now + 700 + Math.random()*500; }
       while (b.path.length && Math.hypot(b.path[0].x-b.pos.x, b.path[0].z-b.pos.z) < .5) b.path.shift();
       if (b.path.length) dir = V(b.path[0].x-b.pos.x, 0, b.path[0].z-b.pos.z).normalize();
     }
@@ -2522,6 +2522,82 @@ function tpsRender(dt) {
   scene.add(tpsBody); renderer.clear(); renderer.render(scene, tpsCam); scene.remove(tpsBody);
   return true;
 }
+// ---------- qualidade gráfica em um toque ----------
+{
+  const first = document.querySelector('[data-c]');
+  if (first) {
+    const PRESETS = { Baixo:{ q:0, shadow:0, fx:0, dist:55 }, 'Médio':{ q:2, shadow:0, fx:1, dist:80 }, Alto:{ q:3, shadow:1, fx:1, dist:110 }, Ultra:{ q:4, shadow:1, fx:1, dist:130 } };
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0';
+    row.append('Gráficos: ');
+    const mark = () => row.querySelectorAll('button').forEach(b => b.style.outline = b.textContent === cfg.gp ? '3px solid #148cff' : 'none');
+    Object.entries(PRESETS).forEach(([name, p]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.style.cssText = 'padding:8px 12px;font-weight:800';
+      b.onclick = () => { Object.assign(cfg, p, { gp:name }); keep(); refresh(); resize(); mark(); };
+      row.appendChild(b);
+    });
+    first.parentNode.parentNode.insertBefore(row, first.parentNode); mark();
+  }
+}
+// ---------- Dominação (contra bots) ----------
+var dom = { on:false, score:[0,0], zones:[], left:300, last:0, oldMode:'4' };
+const domHud = document.createElement('div');
+domHud.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:15;pointer-events:none;font:900 20px system-ui;text-shadow:0 1px 3px #000;display:none;white-space:nowrap';
+document.body.appendChild(domHud);
+const domColor = o => o === 0 ? '#2f80ed' : o === 1 ? '#e33b32' : '#ffffff';
+function domPoints() {   // três pontos livres e alcançáveis do mapa
+  const a = spawnPoint(0), b = spawnPoint(1), free = [];
+  for (let x=-72; x<=72; x+=1.2) for (let z=-72; z<=72; z+=1.2) {
+    const q = V(x,0,z); collide(q,.8); if (Math.hypot(q.x-x, q.z-z) < .001) free.push(V(x,0,z));
+  }
+  const mx = (a.x+b.x)/2, mz = (a.z+b.z)/2, px = -(b.z-a.z)*.35, pz = (b.x-a.x)*.35, used = [];
+  return [1,0,-1].map(k => {
+    const tx = mx+px*k, tz = mz+pz*k, d = p => Math.hypot(p.x-tx, p.z-tz);
+    const p = free.slice().sort((m,n) => d(m)-d(n)).slice(0,200).find(p => used.every(u => Math.hypot(u.x-p.x, u.z-p.z) > 6) && path(a,p).length);
+    if (p) used.push(p); return p;
+  }).filter(Boolean);
+}
+function domReset() { dom.score = [0,0]; dom.left = 300; dom.last = performance.now(); dom.zones.forEach(z => { z.owner = -1; z.prog = 0; }); }
+function domStop() {
+  if (!dom.on) return;
+  dom.on = false; picks.mode = dom.oldMode; domHud.style.display = 'none';
+  dom.zones.forEach(z => scene.remove(z.mesh)); dom.zones = [];
+}
+window.domStart = () => {
+  domStop(); const old = picks.mode; picks.mode = '4'; $('train').click();
+  dom.oldMode = old; dom.on = true;
+  dom.zones = domPoints().map((pos, i) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.2,.3,32,1,true), new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:.6, side:THREE.DoubleSide, depthWrite:false }));
+    mesh.position.set(pos.x,.2,pos.z); scene.add(mesh);
+    return { pos, mesh, name:'ABC'[i], owner:-1, prog:0 };
+  });
+  domReset(); domHud.style.display = 'block'; feed('Dominação: capture os pontos A, B e C. Vence quem fizer 100.');
+};
+$('quit').addEventListener('click', domStop);
+function domGoal(b) {
+  const open = dom.zones.filter(z => z.owner !== b.team), list = open.length ? open : dom.zones;
+  return list.length ? list[actors.indexOf(b) % list.length].pos : b.pos;
+}
+function domTick(now) {
+  const dt = Math.min(.25, (now - dom.last)/1000); dom.last = now; dom.left = Math.max(0, dom.left - dt);
+  const people = actors.filter(a => a.alive).map(a => [a.team, a.pos]);
+  if (me.alive) people.push([me.team, rig.position]);
+  dom.zones.forEach(z => {
+    const n = [0,0]; people.forEach(([t,p]) => { if (Math.hypot(p.x-z.pos.x, p.z-z.pos.z) < 2.2) n[t]++; });
+    if (!!n[0] !== !!n[1]) {
+      const t = n[0] ? 0 : 1;
+      z.prog = Math.max(-1, Math.min(1, z.prog + (t ? -dt : dt)/4));
+      if (Math.abs(z.prog) === 1) z.owner = t; else if ((z.owner === 0 && z.prog <= 0) || (z.owner === 1 && z.prog >= 0)) z.owner = -1;
+    }
+    if (z.owner >= 0) dom.score[z.owner] += dt*.7;
+    z.mesh.material.color.set(domColor(z.owner));
+  });
+  lastScore = dom.score.map(v => Math.min(100, Math.floor(v)));
+  text('timer', (dom.left/60|0) + ':' + String(Math.floor(dom.left%60)).padStart(2,'0'));
+  text('scoreA', 'Azul ' + lastScore[0]); text('scoreB', lastScore[1] + ' Vermelho');
+  domHud.innerHTML = dom.zones.map(z => '<span style="margin:0 8px;color:' + domColor(z.owner) + '">' + z.name + ' ' + Math.round(Math.abs(z.prog)*100) + '%</span>').join('');
+  if (Math.max(...lastScore) >= 100 || !dom.left) { endMatch(...lastScore, now); domReset(); }
+  if (now > bannerUntil) $('banner').style.display = 'none';
+}
 const ROUND = 180;
 const clock = new THREE.Clock();
 let netAcc = 0, frames = 0, fpsAt = 0, bannerUntil = 0, lastScore = [0,0];
@@ -2571,6 +2647,7 @@ function endMatch(a, b, now) {
 }
 function nextMatch(a, b, now) { sub++; round = slot*100 + sub; endMatch(a, b, now); presence(); }
 function rounds(now) {
+  if (dom.on) return domTick(now);
   const t = Date.now()/1000|0, left = ROUND - t%ROUND;
   text('timer', training() ? '∞' : (left/60|0) + ':' + String(left%60).padStart(2,'0'));
   if (matched) {
@@ -2714,7 +2791,7 @@ lb.append(side,card,play);
     main:['Jogar',[['🌐','Jogar online','Partidas com outros jogadores',()=>showModes('online')],['🏆','Jogar ranqueada','Dispute patentes',()=>showModes('ranked')],['🎯','Treinamento','Pratique com bots',()=>showModes('train')]]],
     online:['Jogar online',[['⚔️','Mata-mata em equipe','Elimine a equipe adversária. Jogar agora',()=>{close();$('quick').click()}],['👥','Amigos online','Ver e convidar para jogar junto',()=>{close();const b=document.querySelector('[data-p=pFr]');b?b.click():$('pFr').style.display='block'}]]],
     ranked:['Ranqueada',[['🏆','Mata-mata ranqueado','Vale pontos de patente. Jogar',()=>{close();$('rankBtn').click()}]]],
-    train:['Treinamento',[['🎯','Treino com bots','Não conta na ranqueada. Jogar',()=>{close();$('train').click()}]]]
+    train:['Treinamento',[['🚩','Dominação contra bots','Capture A, B e C. Jogar',()=>{close();window.domStart()}],['🎯','Treino com bots','Não conta na ranqueada. Jogar',()=>{close();$('train').click()}]]]
   };
   function showModes(k){
     const [title,list]=PAGES[k], c=hub.querySelector('.hc');
