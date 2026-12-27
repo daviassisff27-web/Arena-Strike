@@ -77,6 +77,7 @@ function connect(token){
     if(m.t==='hello'){NET.uid=m.uid;id=m.id;ice=m.ice;box.style.display='none';const n=document.getElementById('nick');n.value=m.name;n.readOnly=true;NET.onRank?.(m.pts);done(NET)}
     if(m.t==='rank')NET.onRank?.(m.pts,m.delta,m.won);
     if(m.t==='rtc')rtc(m.from,m.d).catch(console.warn);
+    if(m.t==='ann')alert('📢 '+m.text);
     if(!R)return;
     if(m.t==='joined'){m.list.forEach(x=>R.others.set(x.peer,x.presence));R.ok(R.api)}
     if(m.t==='p')R.others.set(m.peer,m.d);

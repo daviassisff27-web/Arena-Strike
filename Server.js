@@ -9,12 +9,50 @@ const season=()=>{const d=new Date();return d.getUTCFullYear()+' T'+(Math.floor(
 function user(n){const u=db[n];if(u&&u.season!==season()){u.pts=Math.floor(1000+(u.pts-1000)*.6);u.season=season()}return u}
 const mac=v=>crypto.createHmac('sha256',SECRET).update(v).digest('hex');
 const sign=n=>{const v=n+'.'+(Date.now()+30*864e5);return v+'.'+mac(v)};
-const who=t=>{const [n,exp,h]=String(t).split('.'),good=Buffer.from(mac(n+'.'+exp));return h&&Buffer.byteLength(h)===good.length&&crypto.timingSafeEqual(Buffer.from(h),good)&&Number(exp)>Date.now()&&Object.hasOwn(db,n)?n:null};
+const who=t=>{const [n,exp,h]=String(t).split('.'),good=Buffer.from(mac(n+'.'+exp));return h&&Buffer.byteLength(h)===good.length&&crypto.timingSafeEqual(Buffer.from(h),good)&&Number(exp)>Date.now()&&Object.hasOwn(db,n)&&!db[n].banned?n:null};
 const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');
 const tries=new Map();setInterval(()=>tries.clear(),60000).unref();
 const TYPES={html:'text/html; charset=utf-8',js:'text/javascript',json:'application/json',png:'image/png'};
+// ---- Ouro, loja e painel do dono ----
+const PRICE={"ch:0": 500, "ch:1": 1000, "ch:2": 800, "ch:3": 2500, "ch:4": 5000, "ch:5": 10000, "ch:6": 20000, "ch:7": 500, "ch:8": 5000, "ch:9": 2500, "ch:10": 1000, "ch:11": 500, "ch:12": 800, "ch:13": 1000, "ch:14": 10000, "sk:0": 500, "sk:1": 5000, "sk:2": 2500, "sk:3": 1000, "sk:4": 500, "sk:5": 800, "sk:6": 1000, "sk:7": 10000, "au:fogo": 1500, "au:gelo": 1500, "au:azul": 1500, "au:fumaca": 1500, "au:brilho": 1500, "au:raio": 5000, "au:sombra": 5000, "au:rubra": 5000, "au:ouro": 5000, "au:cosmo": 10000, "au:fenix": 20000, "au:vazio": 24000}, EXCL=['au:fenix','au:vazio'];
+const today=()=>new Date(Date.now()-3*36e5).toISOString().slice(0,10); // dia no horário de Brasília
+const offers=()=>[...EXCL,Object.keys(PRICE).filter(k=>k.startsWith('au:')&&!EXCL.includes(k))[Math.floor((Date.now()-3*36e5)/864e5)%10]];
+function coin(u,v,why){u.gold=Math.max(0,(u.gold||0)+v);u.hist=[(v>0?'+':'')+v+' · '+why,...(u.hist||[])].slice(0,30)}
+const roleOf=n=>E.OWNER_UID&&db[n].uid===E.OWNER_UID?'owner':db[n].role==='admin'?'admin':'';
+async function shopApi(q,url,me,out){
+  const u=db[me];ensureUid(me);let d={};
+  if(q.method==='POST'){let body='';for await(const c of q){body+=c;if(body.length>600)return q.destroy()}try{d=JSON.parse(body)||{}}catch{return out(400,{error:'Dados inválidos.'})}}
+  const role=roleOf(me), mine=()=>({gold:u.gold||0,own:u.items||[],hist:u.hist||[],uid:u.uid,role,offers:offers(),ends:(Math.floor((Date.now()-3*36e5)/864e5)+1)*864e5+3*36e5});
+  if(url==='/api/shop')return out(200,mine());
+  if(url==='/api/buy'){
+    const k=String(d.item),sale=!!d.bm&&offers().includes(k);
+    if(!Object.hasOwn(PRICE,k)||(EXCL.includes(k)&&!sale))return out(400,{error:'Item indisponível.'});
+    const cost=sale?Math.round(PRICE[k]*.7):PRICE[k];
+    if((u.items||[]).includes(k))return out(409,{error:'Você já tem esse item.'});
+    if((u.gold||0)<cost)return out(400,{error:'Ouro insuficiente.'});
+    coin(u,-cost,k);(u.items||=[]).push(k);await save();return out(200,mine())}
+  if(!role)return out(403,{error:'Sem permissão.'});
+  const n=Object.keys(db).find(x=>db[x].uid===String(d.id||''));
+  const boss=Object.values(db).find(x=>E.OWNER_UID&&x.uid===E.OWNER_UID)||u;
+  const info=()=>({players:Object.keys(db).map(x=>({id:db[x].uid,name:x,online:clients.has(x),banned:!!db[x].banned})).slice(0,200),
+    player:n&&{id:db[n].uid,name:n,gold:db[n].gold||0,pts:db[n].pts,w:db[n].w,l:db[n].l,items:db[n].items||[],banned:!!db[n].banned,role:roleOf(n)},log:boss.log||[],items:Object.keys(PRICE)});
+  if(d.do){
+    if(d.do==='announce'){if(role!=='owner')return out(403,{error:'Só o dono.'});clients.forEach(c=>send(c,{t:'ann',text:String(d.v).slice(0,120)}))}
+    else{
+      if(!n)return out(404,{error:'Jogador não encontrado.'});
+      const t=db[n],target=roleOf(n);
+      if(target==='owner'&&n!==me)return out(403,{error:'O dono não pode ser alterado.'});
+      if(['gold','give','admin'].includes(d.do)&&role!=='owner')return out(403,{error:'Só o dono.'});
+      if(d.do==='gold'){const v=Math.trunc(Number(d.v));if(!v||Math.abs(v)>1e6)return out(400,{error:'Valor inválido.'});coin(t,v,'dono')}
+      else if(d.do==='give'){if(!Object.hasOwn(PRICE,d.v))return out(400,{error:'Item inválido.'});t.items=[...new Set([...(t.items||[]),d.v])]}
+      else if(d.do==='admin')t.role=t.role==='admin'?'':'admin';
+      else if(d.do==='ban'){if(n===me||(target&&role!=='owner'))return out(403,{error:'Sem permissão.'});t.banned=!t.banned;if(t.banned)clients.get(n)?.sock.destroy()}
+      else return out(400,{error:'Ação inválida.'})}
+    boss.log=[new Date().toISOString().slice(0,16)+' '+me+': '+d.do+' '+(n||'')+' '+String(d.v??''),...(boss.log||[])].slice(0,100);await save()}
+  return out(200,info())}
 const server=http.createServer(async(q,res)=>{
   const url=q.url.split('?')[0], out=(c,o)=>{res.writeHead(c,{'content-type':'application/json'});res.end(JSON.stringify(o))};
+  if(['/api/shop','/api/buy','/api/admin'].includes(url)){const me=who(String(q.headers.authorization).replace('Bearer ',''));return me?shopApi(q,url,me,out).catch(e=>{console.error(e);out(500,{error:'Erro no servidor.'})}):out(401,{error:'Entre na sua conta.'})}
   if(url==='/api/top'){const me=who(String(q.headers.authorization).replace('Bearer ',''));if(!me)return out(401,{error:'Entre na sua conta.'});
     const all=Object.keys(db).map(n=>({n,pts:user(n).pts,w:db[n].w,l:db[n].l})).sort((a,b)=>b.pts-a.pts).map((u,i)=>{const elite=i<100&&u.pts>=2500;return {...u,n:elite?'★ '+u.n:u.n,elite,pos:i+1,me:u.n===me}});
     return out(200,all.filter(u=>u.pos<=100||u.me))}
@@ -51,6 +89,7 @@ const server=http.createServer(async(q,res)=>{
       u.hash=hash(p,u.salt);recovery=newCode(u);await save();
     }else{
       if(!Object.hasOwn(db,key)||db[key].hash!==hash(p,db[key].salt))return out(401,{error:'Nome ou senha incorretos.'});
+      if(db[key].banned)return out(403,{error:'Conta banida.'});
       if(!db[key].rec){recovery=newCode(db[key]);await save()} // contas antigas ganham um código
     }
     return out(200,{token:sign(key),name:key,recovery});
@@ -75,6 +114,9 @@ function settle(m){
     // fácil no Bronze, mais difícil a cada patente: Bronze, Prata, Ouro, Platina, Diamante, Lendário
     const delta=won?[40,32,25,20,15,12][tier]+perf:Math.min(-5,-[10,15,20,22,25,25][tier]+perf);
     u.pts=Math.max(0,u.pts+delta);won?u.w++:u.l++;u.games++;
+    let g=won?70:40;const k=rep.k|0;if(k>0&&[...m.reports.values()].every(x=>x.k<=k))g+=30;g+=Math.floor(Math.min(k,50)/5)*10;
+    if(won&&u.day!==today()){u.day=today();g+=50}
+    coin(u,g,won?'vitória':'participação');
     const c=clients.get(n);if(c)send(c,{t:'rank',pts:u.pts,delta:u.pts-before,won})}
   save();
 }

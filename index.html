@@ -164,6 +164,12 @@ header h1{order:-1;display:block!important;font-size:19px;line-height:.85;width:
 .wp{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #2b3566}.wp span{flex:1}.wp button{padding:7px 10px;border:0;border-radius:6px;font-weight:800;background:#ffd21f;color:#111}.wp button.on{background:#c33;color:#fff}
 #card small,#card canvas{display:none}
 #chDots button.lk{filter:brightness(.5) saturate(.9);opacity:1}
+
+#gold{color:#ffd21f;font-weight:900;font-size:14px;white-space:nowrap}
+#pShop{background:transparent!important;justify-content:flex-start!important;align-items:flex-start!important}
+#pShop .box{width:min(300px,62vw);max-height:100%;overflow-y:auto;margin:0;touch-action:pan-y}
+.it{display:flex;gap:6px;align-items:center;margin:5px 0;padding:7px;border-radius:8px;border:2px solid var(--r);background:linear-gradient(100deg,color-mix(in srgb,var(--r) 30%,#0b1026),#0b1026 70%)}
+.it span{flex:1;font-size:12px;font-weight:800}.it small{display:block;color:var(--r)}.it button{border:0;border-radius:6px;padding:7px;font-weight:900;font-size:11px;background:#ffd21f;color:#111}
 </style>
 </head>
 <body>
@@ -3181,6 +3187,98 @@ draw();
 // tocar no minimapa abre o mapa grande
 $('mini').addEventListener('pointerdown',e=>{e.stopPropagation();$('mini').classList.toggle('big');miniAt=0});
 }
+
+// ---------- ouro, loja e auras ----------
+{
+const PRICE={Comum:500,Incomum:800,Rara:1000,'Épica':2500,'Lendária':5000,'Mítica':10000,Suprema:20000};
+const AURAS=[['fogo','Fogo','Rara',1500,0xff6a00,0xffd000,'rise'],['gelo','Gelo','Rara',1500,0xbfefff,0xffffff,'fall'],['azul','Energia azul','Rara',1500,0x2a8cff,0x8fd0ff,'spiral'],['fumaca','Fumaça','Rara',1500,0x8a8f99,0x4a4f59,'smoke'],['brilho','Partículas brilhantes','Rara',1500,0xffffff,0xffe9a0,'orbit'],
+['raio','Elétrica','Épica',5000,0xffee55,0x9fdcff,'bolt'],['sombra','Roxa sombria','Épica',5000,0x8a2be2,0x2a0850,'smoke'],['rubra','Energia vermelha','Épica',5000,0xff1530,0x70000a,'spiral'],['ouro','Dourada','Lendária',5000,0xffc21f,0xfff0b0,'rise'],['cosmo','Cósmica','Mítica',10000,0x7b5cff,0x3ffcff,'orbit'],
+['fenix','Fênix Imortal','Suprema',20000,0xff3b00,0xffe066,'rise+spiral+orbit'],['vazio','Vórtice do Vazio','Suprema',24000,0x6a00ff,0x00ffd5,'spiral+bolt+smoke']];
+const st=()=>{const x=cfg.shop||(cfg.shop={});x.gold=Math.max(0,Math.floor(+x.gold||0));x.own=x.own||[];x.hist=x.hist||[];return x};
+const lb=$('lobby');
+const chip=document.createElement('span');chip.id='gold';lb.querySelector('header').insertBefore(chip,$('net'));
+let srv={gold:0,own:[],hist:[],role:'',uid:'',offers:[],ends:0};
+const paint=()=>chip.textContent='🪙 '+srv.gold;
+async function api(path,body){const t=localStorage.getItem('arena_token');if(!t)throw Error('Entre na sua conta para usar a loja.');
+ const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+t},body:body&&JSON.stringify(body)}),j=await r.json();if(!r.ok)throw Error(j.error);return j}
+
+// auras no pedestal do lobby
+let aura=null,shownAura;
+function setAura(id){
+ if(id===shownAura)return;shownAura=id;
+ if(aura){aura.parent.remove(aura);aura.children.forEach(m=>{m.geometry.dispose();m.material.dispose()});aura=null}
+ const A=AURAS.find(x=>x[0]===id);if(!A)return;
+ const [, , , ,c1,c2,mode]=A;aura=new THREE.Group();aura.position.set(halo.position.x,0,halo.position.z);halo.parent.add(aura);
+ const geo=(mode)=>mode==='bolt'?new THREE.BoxGeometry(.015,.35,.015):mode==='smoke'?new THREE.SphereGeometry(.11,6,5):mode==='fall'?new THREE.OctahedronGeometry(.045):mode==='rise'?new THREE.ConeGeometry(.05,.2,5):new THREE.SphereGeometry(.035,6,4);
+ const modes=mode.split('+');for(let i=0;i<46*(modes.length>1?2:1);i++){const md=modes[i%modes.length];const m=new THREE.Mesh(geo(md),new THREE.MeshBasicMaterial({color:i%3?c1:c2,transparent:true,depthWrite:false}));m.userData={i,s:Math.random(),md};aura.add(m)}
+}
+(function anim(){requestAnimationFrame(anim);if(!aura||inGame)return;const t=performance.now()/1000;
+ aura.children.forEach(m=>{const {i,s,md:mode}=m.userData,a=i*2.4,k=(t*(.25+s*.4)+s)%1;let r=.45+s*.3,y=k*2.1,ang=a,o=1-k;
+  if(mode==='fall')y=2.2-k*2.1;
+  if(mode==='spiral'){ang=a*.1+k*12+i%2*Math.PI;r=.6}
+  if(mode==='orbit'){ang=a+t*(1+s);y=.2+(i/46)*1.9+Math.sin(t*2+i)*.1;r=.55+Math.sin(t+i)*.2;o=.9}
+  if(mode==='smoke'){m.scale.setScalar(.6+k*1.4);o=(1-k)*.35;r=.35+k*.35}
+  if(mode==='bolt'){const f=Math.floor(t*12+i);ang=a+f;y=.2+((f*.37+s)%1)*1.8;m.rotation.z=Math.sin(f*7)*1.4;o=Math.sin(f*3+i)>.3?1:0}
+  m.position.set(Math.cos(ang)*r,y,Math.sin(ang)*r);m.material.opacity=o})})();
+
+const pane=document.createElement('div');pane.className='panel';pane.id='pShop';pane.innerHTML='<div class="box"></div>';lb.appendChild(pane);
+const box=pane.firstChild;let cat='au',ask=null,msg='';
+const left=()=>{const x=Math.max(0,Math.floor((srv.ends-Date.now())/1000));return [x/3600,x/60%60,x%60].map(v=>String(Math.floor(v)).padStart(2,'0')).join(':')};
+const list=()=>cat==='bm'?srv.offers.map(k=>AURAS.find(a=>'au:'+a[0]===k)).filter(Boolean).map(A=>({id:A[0],name:'Aura '+A[1],rar:A[2],price:Math.round(A[3]*.7),own:srv.own.includes('au:'+A[0]),on:st().aura===A[0]})):cat==='au'?AURAS.slice(0,10).map(A=>({id:A[0],name:'Aura '+A[1],rar:A[2],price:A[3],own:srv.own.includes('au:'+A[0]),on:st().aura===A[0]}))
+ :(cat==='ch'?CHARS:SKINS).map((x,i)=>({id:i,name:x.name,rar:x.rar,price:PRICE[x.rar],own:inv[cat].includes(i),on:+cfg[cat]===i}));
+function preview(it){if(cat==='au'||cat==='bm')setAura(it.id);else if(cat==='ch')show(it.id);else{previewSk=it.id;cfg.view=showGun;refresh()}}
+async function act(it){
+ msg='';const isAura=cat==='au'||cat==='bm';
+ if(it.own){if(isAura){st().aura=it.on?'':it.id;keep();setAura(st().aura)}else equip(cat,it.id)}
+ else if(ask!==it.id){ask=it.id;preview(it)}
+ else{ask=null;try{take(await api('buy',{item:(isAura?'au':cat)+':'+it.id,bm:cat==='bm'}))}catch(e){msg=e.message}}
+ draw();
+}
+function take(j){srv=j;inv=loadInv();let n=false;
+ j.own.forEach(k=>{const [t,i]=k.split(':');if(inv[t]&&!inv[t].includes(+i)){inv[t].push(+i);n=true}});if(n)saveInv();
+ if(st().aura&&!j.own.includes('au:'+st().aura)){st().aura='';keep()}
+ paint();boss.hidden=!j.role}
+const sync=()=>api('shop').then(j=>{take(j);if(shownAura!==st().aura&&pane.style.display!=='block')setAura(st().aura)}).catch(e=>{msg=e.message});
+const btn=(text,fn,to)=>{const b=document.createElement('button');b.textContent=text;b.onclick=fn;to.appendChild(b);return b};
+function draw(){
+ box.innerHTML='<h3>LOJA · 🪙 '+srv.gold+'</h3><div class="seg wrap"></div><p class="note"></p>';
+ const tabs=box.children[1];
+ [['au','Auras'],['bm','Mercado Negro'],['ch','Personagens'],['sk','Skins de arma'],['h','Histórico']].forEach(([k,n])=>{const b=btn(n,()=>{cat=k;ask=null;msg='';draw()},tabs);if(k===cat)b.className='sel'});
+ box.children[2].textContent=msg||(cat==='bm'?'Ofertas com 30% OFF · terminam em '+left():'Seu ID: '+(srv.uid||'entre na conta'));
+ if(cat==='h'){(srv.hist.length?srv.hist:['Nada ainda.']).forEach(t=>{const p=document.createElement('p');p.textContent=t;box.appendChild(p)})}
+ else list().forEach(it=>{const d=document.createElement('div');d.className='it';d.style.setProperty('--r',RARITY[it.rar]);
+  const t=document.createElement('span');t.textContent=it.name;const r=document.createElement('small');r.textContent=it.rar;t.appendChild(r);t.onclick=()=>preview(it);d.appendChild(t);
+  btn(it.own?(it.on?(typeof it.id==='string'||it.id?'DESEQUIPAR':'EQUIPADO'):'EQUIPAR'):ask===it.id?'CONFIRMAR 🪙'+it.price:'🪙 '+it.price,()=>act(it),d);box.appendChild(d)});
+ btn('Voltar',()=>{pane.style.display='none';lb.classList.remove('skin');previewSk=null;cfg.view='hero';setAura(st().aura);refresh()},box).className='go small';
+}
+const nav=document.createElement('button');nav.textContent='🛒 LOJA';
+nav.onclick=()=>{inv=loadInv();ask=null;msg='';pane.style.display='block';lb.classList.add('skin');draw();sync().then(draw)};
+setInterval(()=>{if(cat==='bm'&&pane.style.display==='block')box.children[2].textContent=msg||'Ofertas com 30% OFF · terminam em '+left()},1000);
+$('side').insertBefore(nav,$('side').children[1]);
+// painel do dono: o servidor confere a permissão em cada ação
+const boss=document.createElement('button');boss.textContent='👑 DONO';boss.hidden=true;$('side').appendChild(boss);
+const adm=document.createElement('div');adm.className='panel';adm.id='pAdm';adm.innerHTML='<div class="box" style="max-height:100%;overflow:auto;touch-action:pan-y"></div>';lb.appendChild(adm);
+let sel='';
+async function admin(act,v){const b=adm.firstChild;let j,err='';
+ try{j=await api('admin',{id:sel,do:act,v})}catch(e){err=e.message;try{j=await api('admin',{id:sel})}catch{j={players:[],log:[],items:[]}}}
+ b.innerHTML='<h3>PAINEL DO DONO</h3><p class="note"></p>';b.children[1].textContent=err||'Seu ID: '+srv.uid;
+ const add=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;b.appendChild(e);return e};
+ const field=(ph)=>{const i=add('input','');i.type='text';i.placeholder=ph;return i};
+ const q=field('ID do jogador');q.value=sel;btn('Buscar',()=>{sel=q.value.trim();admin()},b);
+ const p=j.player;
+ if(p){add('p',p.name+' · '+p.id+' · 🪙'+p.gold+' · '+p.pts+' pts · '+p.w+'V/'+p.l+'D'+(p.banned?' · BANIDO':'')+(p.role?' · '+p.role:''));add('small',p.items.join(', '));
+  const g=field('Ouro (use - para tirar)');btn('Aplicar Ouro',()=>admin('gold',g.value),b);
+  const o=add('select','');j.items.forEach(k=>{const x=document.createElement('option');x.textContent=k;o.appendChild(x)});
+  btn('Dar item',()=>admin('give',o.value),b);btn(p.banned?'Desbanir':'Banir',()=>admin('ban'),b);btn('Tornar/tirar admin',()=>admin('admin'),b)}
+ const m=field('Anúncio para todos');btn('Enviar anúncio',()=>admin('announce',m.value),b);
+ add('h4','Jogadores');j.players.forEach(x=>btn((x.online?'🟢 ':'⚪ ')+x.name+' · '+x.id+(x.banned?' ⛔':''),()=>{sel=x.id;admin()},b));
+ add('h4','Histórico');j.log.forEach(t=>add('p',t));btn('Voltar',()=>adm.style.display='none',b)}
+boss.onclick=()=>{adm.style.display='block';admin()};
+paint();setAura(st().aura);sync();setInterval(()=>{if(!inGame)sync()},15000);
+}
+
+// ---------- o ID é o da conta: só muda ao entrar em outra conta ----------
+NET.ready.then(n=>{ if(!n?.uid)return; pid=n.uid; const e=$('myId'); if(e)e.textContent=pid; });
 </script>
 </body>
 </html>
