@@ -1047,6 +1047,15 @@ const GUNS = {
   // 12 gauge: damage is per pellet and fades with distance, see blast()
   doze:   { name:'DOZE CAL. 12', damage:13, pellets:9, rate:950, mag:6, reload:2600, spread:.05, auto:false, fov:58 }
 };
+// ---------- arsenal extra ----------
+Object.assign(GUNS, {
+  ak47: { name:'AK-47', damage:29, rate:165, mag:30, reload:2300, spread:.022, auto:true, fov:50, kick:.12, up:.011 },
+  m4a1: { name:'M4A1', damage:22, rate:120, mag:30, reload:1800, spread:.012, auto:true, fov:46, kick:.08, up:.005 },
+  mp5:  { name:'MP5', damage:15, rate:90, mag:30, reload:1500, spread:.02, auto:true, fov:54, kick:.06, up:.004 },
+  p90:  { name:'P90', damage:13, rate:75, mag:50, reload:2400, spread:.027, auto:true, fov:54, kick:.05, up:.003 },
+  awm:  { name:'AWM', damage:68, rate:1500, mag:5, reload:3000, spread:.002, auto:false, fov:20, kick:.24, up:.05 },
+  m249: { name:'M249', damage:21, rate:110, mag:80, reload:4200, spread:.03, auto:true, fov:52, kick:.09, up:.006 }
+});
 // reflections for the metal parts
 const envMap = new THREE.CubeTexture([0,1,2,3,4,5].map(i => {
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
@@ -1219,6 +1228,27 @@ function buildGunModel(kind) {
 }
 const gunModels = {};
 ['scar','ump','deagle','doze'].forEach(k => { const m = buildGunModel(k); m.visible = false; vmScene.add(m); gunModels[k] = m; });
+// modelos próprios: [larg, alt, comp, y, z, cor, inclinação]; cor 0 metal, 1 madeira, 2 verde, 3 areia
+const PARTS = {
+  ak47: [[.07,.09,.34,-.04,0,0],[.075,.06,.18,-.05,-.25,1],[.025,.025,.3,-.015,-.46,0],[.022,.022,.2,.025,-.28,0],[.05,.11,.07,-.13,-.06,0,.25],[.045,.1,.065,-.21,-.1,0,.55],[.055,.1,.25,-.07,.28,1,.12],[.012,.06,.012,.03,-.57,0]],
+  m4a1: [[.065,.085,.3,-.035,0,0],[.075,.075,.24,-.035,-.27,0],[.025,.025,.2,-.025,-.47,0],[.02,.025,.3,.02,-.1,0],[.042,.17,.075,-.15,-.05,0,.12],[.035,.035,.18,-.04,.23,0],[.055,.13,.08,-.07,.34,0],[.02,.07,.03,.03,-.36,0]],
+  mp5:  [[.06,.08,.3,-.035,0,0],[.07,.07,.14,-.045,-.22,0],[.03,.03,.14,-.02,-.36,0],[.035,.19,.05,-.16,-.07,0,.35],[.018,.018,.2,-.02,.24,0],[.018,.018,.2,-.07,.24,0],[.04,.11,.03,-.045,.34,0],[.05,.04,.05,.025,-.26,0]],
+  p90:  [[.075,.14,.5,-.06,.06,2],[.055,.035,.36,.03,-.03,0],[.08,.05,.14,-.14,-.12,2,-.2],[.028,.028,.1,-.035,-.25,0],[.03,.06,.04,.075,0,0],[.08,.09,.1,-.08,.28,0]],
+  awm:  [[.07,.085,.42,-.045,.02,2],[.03,.03,.56,-.02,-.47,0],[.045,.045,.07,-.02,-.77,0],[.05,.05,.3,.065,0,0],[.075,.075,.06,.065,-.17,0],[.07,.07,.06,.065,.16,0],[.04,.09,.08,-.12,-.06,0],[.065,.12,.3,-.08,.34,2,.08],[.09,.015,.03,-.015,.1,0]],
+  m249: [[.09,.11,.36,-.045,0,0],[.04,.04,.34,-.02,-.36,0],[.07,.05,.18,-.07,-.27,3],[.13,.13,.13,-.17,-.06,3],[.018,.17,.018,-.14,-.46,0,.5],[.02,.04,.14,.055,-.12,0],[.06,.11,.25,-.06,.3,3],[.05,.02,.1,.022,.03,3]]
+};
+const partMats = [0x2b2f36,0x8a4f23,0x4b6340,0xb89a62].map((color,i) => new THREE.MeshPhongMaterial({ color, shininess:i ? 15 : 70 }));
+const gloveMat = new THREE.MeshPhongMaterial({ color:0x23262b }), sleeveMat = new THREE.MeshPhongMaterial({ color:0x34507a });
+for (const [kind, list] of Object.entries(PARTS)) {
+  const g = new THREE.Group();
+  const add = (geo, mat, x, y, z, rx=0, ry=0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.rotation.set(rx,ry,0); m.frustumCulled = false; g.add(m); };
+  list.forEach(([w,h,d,y,z,c,rx]) => add(new THREE.BoxGeometry(w,h,d), partMats[c], 0, y, z, rx));
+  add(new THREE.BoxGeometry(.035,.1,.05), partMats[0], 0, -.12, .15, .3); // punho
+  const arm = (x,y,z,rx,ry) => { add(new THREE.SphereGeometry(.043,10,8), gloveMat, x, y, z); add(new THREE.CylinderGeometry(.04,.06,.36,10), sleeveMat, x+Math.sin(ry)*.17, y-.09, z+.14, 1.1, ry); };
+  arm(.015,-.125,.165,0,.5); arm(-.025,-.09,-.22,0,-.7);
+  g.userData.sightY = kind === 'awm' ? .065 : .045;
+  g.visible = false; vmScene.add(g); gunModels[kind] = g;
+}
 // muzzle flash and ejected brass
 const flashMat = new THREE.SpriteMaterial({ map: canvasTex(128,128,g => {
   const gr = g.createRadialGradient(64,64,0,64,64,62); gr.addColorStop(0,'rgba(255,255,225,1)'); gr.addColorStop(.25,'rgba(255,205,70,.95)'); gr.addColorStop(1,'rgba(255,110,0,0)');
@@ -1228,7 +1258,7 @@ const flashMat = new THREE.SpriteMaterial({ map: canvasTex(128,128,g => {
 }, false), blending: THREE.AdditiveBlending, depthWrite:false });
 const muzzle = new THREE.Sprite(flashMat); muzzle.visible = false; vmScene.add(muzzle);
 const muzzleLight = new THREE.PointLight(0xffb347, 0, 2.5); vmScene.add(muzzleLight);
-const MUZZLE_F = { scar:.62, ump:.53, deagle:.27, doze:.66 };
+const MUZZLE_F = { scar:.62, ump:.53, deagle:.27, doze:.66, ak47:.63, m4a1:.58, mp5:.44, p90:.31, awm:.82, m249:.55 };
 const brass = new THREE.MeshPhongMaterial({ color:0xd8a83a, shininess:90, specular:0xfff0b0 });
 const shellGeo = new THREE.CylinderGeometry(.008,.008,.032,8);
 const shells = Array.from({ length:10 }, () => { const m = new THREE.Mesh(shellGeo, brass); m.visible = false; vmScene.add(m); return { m, v:V(), t:0 }; });
@@ -1254,6 +1284,12 @@ const SHOTS = {
   deagle: { len:1.2, crack:.009, ck:1.1, cut:4200, body:.11,  bk:2.6, f0:190, th:.13, tk:1.3, tail:.34, tlk:1.5, click:.1 },
   doze:   { len:1.6, crack:.016, ck:1.4, cut:3400, body:.22, bk:3.4, f0:115, th:.22, tk:2, tail:.48, tlk:1.8, click:.36 }
 };
+const mix = (base, o) => ({ ...SHOTS[base], ...o });
+Object.assign(SHOTS, {
+  ak47: mix('scar', { cut:3800, f0:115, bk:2.8, len:1.1 }), m4a1: mix('scar', { cut:6500, f0:180, body:.05 }),
+  mp5: mix('ump', { cut:4300, f0:155 }), p90: mix('ump', { cut:5600, f0:190, len:.45 }),
+  awm: mix('deagle', { len:1.8, f0:90, th:.25, tail:.6, tlk:2, click:.3 }), m249: mix('scar', { cut:2900, f0:105, bk:3, body:.09 })
+});
 function makeShot(o) {
   const sr = ac.sampleRate, n = sr*o.len|0, dry = new Float32Array(n), a2 = 1-Math.exp(-2*Math.PI*800/sr);
   let prev = 0, low = 0, tail = 0, phase = 0;
@@ -1516,7 +1552,7 @@ function respawn() {
   rig.position.set(p.x, 1.65, p.z);
   yaw = me.team ? 0 : Math.PI; pitch = 0;
   Object.assign(me, { hp:100, alive:true, kits:3, reloadAt:0, safeUntil:performance.now()+1500,
-    ammo:{ scar:20, ump:25, deagle:7, doze:6 } });
+    ammo:Object.fromEntries(Object.entries(GUNS).map(([k,w]) => [k, w.mag])) });
   crouch = false; $('crouchBtn').classList.remove('on'); jumpY = jumpV = slideT = 0;
   $('dead').style.display = 'none'; ui();
 }
@@ -1543,7 +1579,7 @@ function fire(now) {
   if (!me.alive || me.reloadAt || now - me.lastShot < w.rate || (!w.auto && !me.fresh)) return;
   if (!me.ammo[me.gun]) return reload();
   me.fresh = false; me.lastShot = now; me.ammo[me.gun]--; healAt = 0; me.safeUntil = 0;
-  kick = me.gun === 'deagle' ? .14 : .09; flashT = .045; pitch = Math.min(1.3, pitch + (me.gun === 'deagle' ? .02 : .006));
+  kick = w.kick ?? (me.gun === 'deagle' ? .14 : .09); flashT = .045; pitch = Math.min(1.3, pitch + (w.up ?? (me.gun === 'deagle' ? .02 : .006)));
   flashMat.rotation = Math.random()*6; play(me.gun, w.pellets ? 1 : .75); if (+cfg.fx && !w.pellets) ejectShell(gunModels[me.gun]); career.shots++; ui();
   const origin = camera.getWorldPosition(V()), dir = camera.getWorldDirection(V());
   if (w.pellets) return blast(w, origin, dir);
@@ -1785,7 +1821,7 @@ press('fireBtn', () => { firing = true; me.fresh = true; $('fireBtn').classList.
 ['pointerup','pointercancel','lostpointercapture'].forEach(n => $('fireBtn').addEventListener(n, () => { firing = false; $('fireBtn').classList.remove('on'); }));
 press('aimBtn', () => setAim(!aiming));
 press('reloadBtn', reload);
-press('swapBtn', () => { if (!me.alive) return; me.gun = training() ? { scar:'ump', ump:'deagle', deagle:'doze', doze:'scar' }[me.gun] : me.gun === 'deagle' ? me.primary : 'deagle'; me.reloadAt = 0; ui(); });
+press('swapBtn', () => { if (!me.alive) return; me.gun = training() ? Object.keys(GUNS)[(Object.keys(GUNS).indexOf(me.gun)+1) % Object.keys(GUNS).length] : me.gun === 'deagle' ? me.primary : 'deagle'; me.reloadAt = 0; ui(); });
 const setCrouch = on => { crouch = on; $('crouchBtn').classList.toggle('on', on); };
 press('crouchBtn', () => setCrouch(!crouch));
 press('runBtn', () => { run = !run; $('runBtn').classList.toggle('on', run); });
@@ -2096,6 +2132,9 @@ $('quit').addEventListener('click', () => {
 });
 
 // ---------- lobby ----------
+const gunSeg = document.querySelector('.seg[data-k=gun]');
+gunSeg.classList.add('wrap');
+Object.keys(PARTS).forEach(k => { const b = document.createElement('button'); b.dataset.v = k; b.textContent = `${GUNS[k].name} (${GUNS[k].damage})`; gunSeg.appendChild(b); });
 document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   [...seg.children].forEach(x => x.classList.toggle('sel', x === b));
