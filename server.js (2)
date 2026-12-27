@@ -1,0 +1,150 @@
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
+const E=process.env, useRedis=!!E.UPSTASH_REDIS_REST_URL;
+// sem Upstash no Render, tudo sumiria a cada reinício: melhor não subir
+if(E.RENDER&&!(useRedis&&E.UPSTASH_REDIS_REST_TOKEN))throw Error('Configure UPSTASH_REDIS_REST_URL e UPSTASH_REDIS_REST_TOKEN no Render.');
+// chave fixa do login, para a sessão continuar valendo depois de reiniciar
+const SECRET=E.SECRET||(E.UPSTASH_REDIS_REST_TOKEN?crypto.createHash('sha256').update('sessao:'+E.UPSTASH_REDIS_REST_TOKEN).digest('hex'):crypto.randomBytes(32).toString('hex'));
+const ICE=E.ICE_SERVERS?JSON.parse(E.ICE_SERVERS):[{urls:'stun:stun.l.google.com:19302'}];
+let db={};
+async function redis(cmd){
+  for(let i=1;;i++)try{
+    const r=await fetch(E.UPSTASH_REDIS_REST_URL,{method:'POST',headers:{Authorization:'Bearer '+E.UPSTASH_REDIS_REST_TOKEN},body:JSON.stringify(cmd),signal:AbortSignal.timeout(8000)});
+    if(!r.ok)throw Error('redis '+r.status);return (await r.json()).result
+  }catch(e){if(i>=3)throw e;await new Promise(f=>setTimeout(f,300*i))}
+}
+// cada jogador tem seu próprio campo em "arena_users"; o antigo "arena_db" fica guardado como backup
+const HASH='arena_users';
+async function load(n){if(useRedis){const v=await redis(['HGET',HASH,n]);if(v)db[n]=JSON.parse(v)}return Object.hasOwn(db,n)?user(n):null}
+async function put(n){if(useRedis)await redis(['HSET',HASH,n,JSON.stringify(db[n])]);else fs.writeFileSync('db.json',JSON.stringify(db))}
+const queue=new Map();
+// uma gravação por vez para cada jogador, sempre partindo do que está no banco
+function update(n,change){
+  const next=(queue.get(n)||Promise.resolve()).then(async()=>{const u=await load(n);if(!u)return;change(u);u.rank=rankOf(u.pts);await put(n);return u})
+    .catch(e=>{console.error('NÃO SALVOU',n,e.message)});
+  queue.set(n,next);return next;
+}
+const TIERS=['Bronze','Prata','Ouro','Platina','Diamante','Lendário'];
+const tierOf=pts=>Math.min(5,Math.max(0,pts-1000)/300|0), rankOf=pts=>TIERS[tierOf(pts)];
+const season=()=>{const d=new Date();return d.getUTCFullYear()+' T'+(Math.floor(d.getUTCMonth()/3)+1)};
+function user(n){const u=db[n];if(u){if(u.season!==season()){u.pts=Math.floor(1000+(u.pts-1000)*.6);u.season=season()}
+  for(const k of ['kills','deaths','assists','bestStreak'])u[k]??=0;u.history??=[];u.rank=rankOf(u.pts)}return u}
+const profile=u=>{const {salt,hash,...rest}=u;return rest};
+const mac=v=>crypto.createHmac('sha256',SECRET).update(v).digest('hex');
+const sign=n=>{const v=n+'.'+(Date.now()+30*864e5);return v+'.'+mac(v)};
+const who=t=>{const [n,exp,h]=String(t).split('.'),good=Buffer.from(mac(n+'.'+exp));return h&&Buffer.byteLength(h)===good.length&&crypto.timingSafeEqual(Buffer.from(h),good)&&Number(exp)>Date.now()?n:null};
+const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');
+const tries=new Map();setInterval(()=>tries.clear(),60000).unref();
+const TYPES={html:'text/html; charset=utf-8',js:'text/javascript',json:'application/json',png:'image/png'};
+const server=http.createServer(async(q,res)=>{try{
+  const url=q.url.split('?')[0], out=(c,o)=>{res.writeHead(c,{'content-type':'application/json'});res.end(JSON.stringify(o))};
+  if(url==='/api/top'||url==='/api/me'){const me=who(String(q.headers.authorization).replace('Bearer ',''));if(!me||!await load(me))return out(401,{error:'Entre na sua conta.'});
+    if(url==='/api/me')return out(200,profile(user(me)));
+    if(useRedis){const all=await redis(['HGETALL',HASH]);for(let i=0;i<all.length;i+=2)db[all[i]]=JSON.parse(all[i+1])}
+    const all=Object.keys(db).map(n=>({n,pts:user(n).pts,w:db[n].w,l:db[n].l})).sort((a,b)=>b.pts-a.pts).map((u,i)=>{const elite=i<100&&u.pts>=2500;return {...u,n:elite?'★ '+u.n:u.n,elite,pos:i+1,me:u.n===me}});
+    return out(200,all.filter(u=>u.pos<=100||u.me))}
+  if(q.method==='POST'&&(url==='/api/login'||url==='/api/register')){
+    const ip=String(q.headers['x-forwarded-for']||q.socket.remoteAddress);tries.set(ip,(tries.get(ip)||0)+1);
+    if(tries.get(ip)>30)return out(429,{error:'Muitas tentativas. Espere um minuto.'});
+    let body='';for await(const c of q){body+=c;if(body.length>500)return q.destroy()}
+    let n,p;try{({name:n,pass:p}=JSON.parse(body))}catch{return out(400,{error:'Dados inválidos.'})}
+    if(!/^[A-Za-z0-9_]{3,14}$/.test(n)||String(p).length<6)return out(400,{error:'Nome: 3 a 14 letras ou números. Senha: 6 ou mais.'});
+    const key=n.toLowerCase();
+    const found=await load(key);
+    if(url==='/api/register'){
+      if(found)return out(409,{error:'Esse nome já existe.'});
+      const salt=crypto.randomBytes(16).toString('hex'),u={id:crypto.randomUUID(),name:key,salt,hash:hash(p,salt),pts:1000,w:0,l:0,games:0,season:season(),rank:TIERS[0],kills:0,deaths:0,assists:0,bestStreak:0,history:[]};
+      // HSETNX nunca sobrescreve uma conta que já existe
+      if(useRedis){if(!await redis(['HSETNX',HASH,key,JSON.stringify(u)]))return out(409,{error:'Esse nome já existe.'});db[key]=u}
+      else{db[key]=u;await put(key)}
+    }else if(!found||found.hash!==hash(p,found.salt))return out(401,{error:'Nome ou senha incorretos.'});
+    return out(200,{token:sign(key),name:key});
+  }
+  // só estes arquivos são públicos (server.js e os dados nunca são enviados)
+  const name=url==='/'?'index.html':url.slice(1);
+  if(!['index.html','net.js','manifest.json','service-worker.js','icon-192.png','icon-512.png','maskable-192.png','maskable-512.png'].includes(name))return out(404,{});
+  const file=path.join(__dirname,name);
+  fs.readFile(file,(err,data)=>{if(err)return out(404,{});res.writeHead(200,{'content-type':TYPES[file.split('.').pop()]||'text/plain','cache-control':'no-cache'});res.end(data)});
+  }catch(e){console.error(e.message);if(!res.headersSent)out(503,{error:'Servidor sem acesso ao banco. Tente de novo.'})}
+});
+// ---- WebSocket ----
+const rooms=new Map(), clients=new Map();
+function send(c,o){if(c.sock.destroyed)return;const b=Buffer.from(JSON.stringify(o)),n=b.length;let h;
+  if(n<126)h=Buffer.from([129,n]);else if(n<65536)h=Buffer.from([129,126,n>>8,n&255]);else{h=Buffer.alloc(10);h[0]=129;h[1]=127;h.writeBigUInt64BE(BigInt(n),2)}
+  c.sock.write(Buffer.concat([h,b]))}
+const cast=(r,o,except)=>rooms.get(r)?.members.forEach(c=>c!==except&&send(c,o));
+function leave(c,r){const room=rooms.get(r);if(!room||!room.members.delete(c))return;c.rooms.delete(r);cast(r,{t:'gone',r,peer:c.id});if(!room.members.size)rooms.delete(r)}
+function settle(m){
+  const [a,b]=m.score.split(':').map(Number);
+  for(const [n,team] of m.roster){
+    const rep=m.reports.get(n)||{k:0,d:0},won=(a>b?0:1)===team;
+    // ninguém pode informar mais abates que o placar do próprio time
+    const k=Math.min(rep.k,team?b:a),d=Math.min(rep.d,team?a:b);
+    let delta=0;
+    update(n,u=>{
+      const perf=Math.max(-5,Math.min(10,k-d)),tier=tierOf(u.pts),before=u.pts;
+      // fácil no Bronze, mais difícil a cada patente: Bronze, Prata, Ouro, Platina, Diamante, Lendário
+      u.pts=Math.max(0,u.pts+(won?[40,32,25,20,15,12][tier]+perf:Math.min(-5,-[10,15,20,22,25,25][tier]+perf)));
+      delta=u.pts-before;won?u.w++:u.l++;u.games++;
+      u.history=[{at:Date.now(),won,score:m.score,k,d,delta,pts:u.pts},...u.history].slice(0,30);
+    }).then(u=>{const c=clients.get(n);if(u&&c)send(c,{t:'rank',pts:u.pts,delta,won})});
+  }
+}
+// abates, mortes e assistências são gravados na hora; quem avisa o abate é a vítima
+function combat(c,r,topic,d){
+  const room=rooms.get(r),now=Date.now(),team=x=>x.rooms.get(r)?.tm===1?1:0,find=id=>[...room.members].find(x=>x.id===id);
+  if(topic==='hit'){const v=find(d?.target);if(v&&v!==c&&team(v)!==team(c))v.hitBy.set(c.name,now)}
+  if(topic!=='kill'||now-c.died<2500)return;
+  const k=find(d?.killer);if(!k||team(k)===team(c)||!(now-c.hitBy.get(k.name)<8000))return;
+  c.died=now;
+  const helpers=[...c.hitBy].filter(([n,at])=>n!==k.name&&now-at<8000).map(([n])=>n);c.hitBy.clear();
+  k.streak++;c.streak=0;const run=k.streak;
+  update(k.name,u=>{u.kills++;u.bestStreak=Math.max(u.bestStreak,run)});
+  update(c.name,u=>{u.deaths++});
+  helpers.forEach(n=>update(n,u=>{u.assists++}));
+}
+async function handle(c,m){
+  if(m.t==='auth'){const n=who(m.token);if(!n||!await load(n))return send(c,{t:'denied'});
+    const old=clients.get(n);if(old&&old!==c)old.sock.destroy();c.name=n;clients.set(n,c);return send(c,{t:'hello',id:c.id,name:n,pts:user(n).pts,ice:ICE})}
+  if(!c.name)return;
+  const r=String(m.r||'').slice(0,60);
+  if(m.t==='join'){if(c.rooms.size>3)return;let room=rooms.get(r);if(!room)rooms.set(r,room={members:new Set()});
+    room.members.add(c);c.rooms.set(r,null);return send(c,{t:'joined',r,list:[...room.members].filter(x=>x!==c).map(x=>({peer:x.id,presence:x.rooms.get(r)}))})}
+  if(m.t==='rtc'){const to=[...c.rooms.keys()].flatMap(k=>[...rooms.get(k).members]).find(x=>x.id===m.to);return to&&send(to,{t:'rtc',from:c.id,d:m.d})}
+  if(!c.rooms.has(r))return;const room=rooms.get(r);
+  if(m.t==='leave')leave(c,r);
+  if(m.t==='pres'){c.rooms.set(r,m.d);cast(r,{t:'p',r,peer:c.id,d:m.d},c)}
+  if(m.t==='emit')combat(c,r,m.topic,m.d);
+  if(m.t==='emit')cast(r,{t:'msg',r,topic:String(m.topic),data:m.d,peer:c.id});
+  if(m.t==='start'&&!room.match&&(m.n===2||m.n===4)&&room.members.size===m.n*2){
+    const roster=new Map([...room.members].map(x=>[x.name,x.rooms.get(r)?.tm===1?1:0]));
+    if(roster.size===m.n*2&&[...roster.values()].filter(Boolean).length===m.n)room.match={n:m.n,roster,at:Date.now(),reports:new Map()}}
+  const M=room.match;
+  if(m.t==='result'&&M&&!M.done&&M.roster.has(c.name)&&Date.now()-M.at>=Number(E.MIN_MATCH_MS??45000)){
+    const a=m.a|0,b=m.b|0;if(a===b)return;
+    M.reports.set(c.name,{score:a+':'+b,k:Math.max(0,m.k|0),d:Math.max(0,m.d|0)});
+    const same=[...M.reports.values()].filter(x=>x.score===a+':'+b).length;
+    if(same>M.n){M.done=true;M.score=a+':'+b;setTimeout(()=>settle(M),1500)}}
+}
+server.on('upgrade',(q,sock)=>{
+  const key=q.headers['sec-websocket-key'];if(q.url!=='/ws'||!key)return sock.destroy();
+  sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+crypto.createHash('sha1').update(key+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')+'\r\n\r\n');
+  const c={sock,id:crypto.randomBytes(5).toString('hex'),rooms:new Map(),seen:Date.now(),hitBy:new Map(),died:0,streak:0};let buf=Buffer.alloc(0);
+  const timer=setInterval(()=>{if(Date.now()-c.seen>30000)sock.destroy()},5000);
+  sock.on('data',d=>{c.seen=Date.now();buf=Buffer.concat([buf,d]);
+    while(buf.length>=6){let n=buf[1]&127,o=2;if(n===126){n=buf.readUInt16BE(2);o=4}else if(n===127)return sock.destroy();
+      if(!(buf[1]&128)||!(buf[0]&128))return sock.destroy();if(buf.length<o+4+n)break;
+      const mask=buf.subarray(o,o+4),p=Buffer.from(buf.subarray(o+4,o+4+n)),op=buf[0]&15;p.forEach((v,i)=>p[i]=v^mask[i&3]);buf=buf.subarray(o+4+n);
+      if(op===8)return sock.destroy();if(op===1)try{handle(c,JSON.parse(p)).catch(e=>console.error(e.message))}catch(e){console.error(e.message)}}});
+  sock.on('error',()=>{});
+  sock.on('close',()=>{clearInterval(timer);[...c.rooms.keys()].forEach(r=>leave(c,r));if(clients.get(c.name)===c)clients.delete(c.name)});
+});
+(async()=>{
+  if(useRedis){
+    // copia as contas antigas uma a uma; HSETNX não mexe em quem já foi copiado
+    const old=JSON.parse(await redis(['GET','arena_db'])||'{}');
+    for(const [n,u] of Object.entries(old))await redis(['HSETNX',HASH,n,JSON.stringify(u)]);
+    const all=await redis(['HGETALL',HASH]);for(let i=0;i<all.length;i+=2)db[all[i]]=JSON.parse(all[i+1]);
+  }else try{db=JSON.parse(fs.readFileSync('db.json'))}catch{}
+  console.log('Contas carregadas:',Object.keys(db).length);
+  server.listen(E.PORT||3000,()=>console.log('Arena Strike no ar'))
+})().catch(e=>{console.error('Não iniciou:',e.message);process.exit(1)});
