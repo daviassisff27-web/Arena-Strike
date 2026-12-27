@@ -16,7 +16,7 @@ const TYPES={html:'text/html; charset=utf-8',js:'text/javascript',json:'applicat
 const server=http.createServer(async(q,res)=>{
   const url=q.url.split('?')[0], out=(c,o)=>{res.writeHead(c,{'content-type':'application/json'});res.end(JSON.stringify(o))};
   if(url==='/api/top'){const me=who(String(q.headers.authorization).replace('Bearer ',''));if(!me)return out(401,{error:'Entre na sua conta.'});
-    const all=Object.keys(db).map(n=>({n,pts:user(n).pts,w:db[n].w,l:db[n].l})).sort((a,b)=>b.pts-a.pts).map((u,i)=>({...u,pos:i+1,me:u.n===me}));
+    const all=Object.keys(db).map(n=>({n,pts:user(n).pts,w:db[n].w,l:db[n].l})).sort((a,b)=>b.pts-a.pts).map((u,i)=>{const elite=i<100&&u.pts>=2500;return {...u,n:elite?'★ '+u.n:u.n,elite,pos:i+1,me:u.n===me}});
     return out(200,all.filter(u=>u.pos<=100||u.me))}
   if(q.method==='POST'&&(url==='/api/login'||url==='/api/register')){
     const ip=String(q.headers['x-forwarded-for']||q.socket.remoteAddress);tries.set(ip,(tries.get(ip)||0)+1);
@@ -47,7 +47,9 @@ function leave(c,r){const room=rooms.get(r);if(!room||!room.members.delete(c))re
 function settle(m){
   const [a,b]=m.score.split(':').map(Number);
   for(const [n,team] of m.roster){const u=user(n),rep=m.reports.get(n)||{k:0,d:0},won=(a>b?0:1)===team;
-    const perf=Math.max(-5,Math.min(10,rep.k-rep.d)),delta=won?25+perf:Math.min(-10,-20+perf),before=u.pts;
+    const perf=Math.max(-5,Math.min(10,rep.k-rep.d)),tier=Math.min(5,Math.max(0,u.pts-1000)/300|0),before=u.pts;
+    // fácil no Bronze, mais difícil a cada patente: Bronze, Prata, Ouro, Platina, Diamante, Lendário
+    const delta=won?[40,32,25,20,15,12][tier]+perf:Math.min(-5,-[10,15,20,22,25,25][tier]+perf);
     u.pts=Math.max(0,u.pts+delta);won?u.w++:u.l++;u.games++;
     const c=clients.get(n);if(c)send(c,{t:'rank',pts:u.pts,delta:u.pts-before,won})}
   save();
