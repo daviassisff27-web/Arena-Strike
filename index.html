@@ -2447,29 +2447,38 @@ addEventListener('keydown', e => { if (e.code === 'KeyV' && inGame && e.target.t
 setInterval(() => tpsBtn.style.display = inGame ? 'block' : 'none', 500);
 const tpsRay = new THREE.Raycaster(), tpsLast = new THREE.Vector3();
 let tpsBody = null, tpsKey = '', tpsDist = 25, tpsFrame = 0, tpsShot = 0;
+const tpsCam = new THREE.PerspectiveCamera();
 function tpsRender(dt) {
   if (!tpsOn || aiming || !me.alive) return false;   // mirando usa 1ª pessoa (mira e luneta)
+  // a câmera do jogo fica dentro de um suporte (rig): é preciso usar a posição no mundo
+  scene.updateMatrixWorld();
+  const eyePos = camera.getWorldPosition(new THREE.Vector3()), rot = camera.getWorldQuaternion(new THREE.Quaternion());
+  const fwd = camera.getWorldDirection(new THREE.Vector3());
+  const off = new THREE.Vector3(.5, .35, 2.4).applyQuaternion(rot);
+  let free = 0;   // até onde a câmera pode recuar sem entrar em parede
+  for (let i = 1; i <= 16; i++) {
+    const p = eyePos.clone().addScaledVector(off, i/16), q = p.clone();
+    collide(q, .22);
+    if (Math.hypot(q.x - p.x, q.z - p.z) > .001 || p.y < .2) break;
+    free = i/16;
+  }
+  const moved = Math.hypot(eyePos.x - tpsLast.x, eyePos.z - tpsLast.z); tpsLast.copy(eyePos);
+  if (free * off.length() < .8) return false;   // sem espaço atrás: 1ª pessoa
   const key = me.team + '/' + cfg.ch + '/' + cfg.sk;
   if (key !== tpsKey) { tpsKey = key; tpsBody = makeAvatar(me.team, +cfg.ch, me.gun, +cfg.sk); }
   setHeld(tpsBody, me.gun, +cfg.sk);
-  const eyePos = camera.position.clone(), rot = camera.quaternion.clone();
-  const fwd = camera.getWorldDirection(new THREE.Vector3());
   if (tpsFrame++ % 6 === 0) {   // distância do que está na mira
     tpsRay.setFromCamera({ x:0, y:0 }, camera); tpsRay.far = 80;
-    const hit = tpsRay.intersectObjects(scene.children, true).find(h => !h.object.isSprite && h.distance > 1);
+    const hit = tpsRay.intersectObjects(scene.children, true).find(h => !h.object.isSprite && h.object.visible && h.distance > 1);
     tpsDist = hit ? Math.max(4, hit.distance) : 60;
   }
-  const off = new THREE.Vector3(.65, .35, 2.6).applyQuaternion(rot), len = off.length();
-  off.normalize(); tpsRay.set(eyePos, off); tpsRay.far = len + .25;
-  const wall = tpsRay.intersectObjects(scene.children, true).find(h => !h.object.isSprite);
-  const moved = Math.hypot(eyePos.x - tpsLast.x, eyePos.z - tpsLast.z); tpsLast.copy(eyePos);
-  tpsBody.position.set(eyePos.x, jumpY, eyePos.z); tpsBody.rotation.y = yaw + Math.PI;
+  tpsBody.position.set(eyePos.x, jumpY, eyePos.z); tpsBody.rotation.y = Math.atan2(fwd.x, fwd.z);
   if (me.lastShot !== tpsShot) { tpsShot = me.lastShot; tpsBody.userData.fireT = .1; tpsBody.userData.flashT = .05; }
   animate3(tpsBody, dt, moved > .01, moved/Math.max(dt,.001) > 5 ? 7 : 4, crouch, slideT > 0, true, true, !!me.reloadAt);
-  camera.position.addScaledVector(off, wall ? Math.max(.2, wall.distance - .25) : len);
-  camera.lookAt(eyePos.clone().addScaledVector(fwd, tpsDist));
-  scene.add(tpsBody); renderer.clear(); renderer.render(scene, camera); scene.remove(tpsBody);
-  camera.position.copy(eyePos); camera.quaternion.copy(rot);
+  tpsCam.fov = camera.fov; tpsCam.aspect = camera.aspect; tpsCam.near = camera.near; tpsCam.far = camera.far; tpsCam.updateProjectionMatrix();
+  tpsCam.position.copy(eyePos).addScaledVector(off, free);
+  tpsCam.lookAt(eyePos.clone().addScaledVector(fwd, tpsDist));
+  scene.add(tpsBody); renderer.clear(); renderer.render(scene, tpsCam); scene.remove(tpsBody);
   return true;
 }
 const ROUND = 180;
