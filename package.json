@@ -1,1 +1,11 @@
-{"name":"arena-strike","private":true,"scripts":{"start":"node server.js"},"engines":{"node":">=20"}}
+{
+  "name": "arena-strike",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node Server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
