@@ -1880,7 +1880,7 @@ press('fireBtn', () => { firing = true; me.fresh = true; $('fireBtn').classList.
 ['pointerup','pointercancel','lostpointercapture'].forEach(n => $('fireBtn').addEventListener(n, () => { firing = false; $('fireBtn').classList.remove('on'); }));
 press('aimBtn', () => setAim(!aiming));
 press('reloadBtn', reload);
-press('swapBtn', () => { if (!me.alive) return; me.gun = training() ? Object.keys(GUNS)[(Object.keys(GUNS).indexOf(me.gun)+1) % Object.keys(GUNS).length] : me.gun === 'deagle' ? me.primary : 'deagle'; me.reloadAt = 0; ui(); });
+press('swapBtn', () => { if (!me.alive) return; me.gun = training() ? ARSENAL[(ARSENAL.indexOf(me.gun)+1) % ARSENAL.length] : me.gun === 'deagle' ? me.primary : 'deagle'; me.reloadAt = 0; ui(); });
 const setCrouch = on => { crouch = on; $('crouchBtn').classList.toggle('on', on); };
 press('crouchBtn', () => setCrouch(!crouch));
 press('runBtn', () => { run = !run; $('runBtn').classList.toggle('on', run); });
@@ -2191,12 +2191,20 @@ $('quit').addEventListener('click', () => {
 });
 
 // ---------- lobby ----------
+const ARSENAL = ['scar','ump','awm','doze','deagle']; // para liberar outra arma no futuro, acrescente aqui
+const stats = document.createElement('div'); stats.style.cssText = 'margin:8px 0;font-size:12px;border-left:3px solid #1e90ff;padding:6px 8px;background:#000a';
+$('chGun').after(stats);
+function gunStats(k) { const w = GUNS[k];
+  const bar = (n,v) => `<div style="display:flex;gap:6px;align-items:center"><span style="width:62px">${n}</span><span style="flex:1;height:5px;background:#1b2738"><i style="display:block;height:5px;width:${Math.round(Math.max(.08,Math.min(1,v))*100)}%;background:#1e90ff"></i></span></div>`;
+  stats.innerHTML = `<b>${w.name}</b> · pente ${w.mag}` + bar('Dano', w.damage*(w.pellets||1)/120) + bar('Precisão', 1-w.spread/.055) + bar('Cadência', 90/w.rate) + bar('Recarga', 1400/w.reload); }
+gunStats('scar');
+$('chGun').addEventListener('click', e => { const b = e.target.closest('button'); if (b) gunStats(b.dataset.g); });
 const gunSeg = document.querySelector('.seg[data-k=gun]');
 gunSeg.classList.add('wrap');
 const viewSeg = document.querySelector('.seg[data-c=view]');
-Object.keys(PARTS).forEach(k => { const v = document.createElement('button'); v.dataset.v = k; v.textContent = GUNS[k].name; viewSeg.appendChild(v); });
-Object.keys(PARTS).forEach(k => { const c = document.createElement('button'); c.dataset.g = k; c.textContent = GUNS[k].name; $('chGun').appendChild(c); });
-Object.keys(PARTS).forEach(k => { const b = document.createElement('button'); b.dataset.v = k; b.textContent = `${GUNS[k].name} (${GUNS[k].damage})`; gunSeg.appendChild(b); });
+['awm'].forEach(k => { const v = document.createElement('button'); v.dataset.v = k; v.textContent = GUNS[k].name; viewSeg.appendChild(v); });
+['awm'].forEach(k => { const c = document.createElement('button'); c.dataset.g = k; c.textContent = GUNS[k].name; $('chGun').appendChild(c); });
+['awm'].forEach(k => { const b = document.createElement('button'); b.dataset.v = k; b.textContent = `${GUNS[k].name} (${GUNS[k].damage})`; gunSeg.appendChild(b); });
 document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   [...seg.children].forEach(x => x.classList.toggle('sel', x === b));
@@ -2236,7 +2244,7 @@ async function checkElite() {
   rk();
 }
 $('rankBtn').addEventListener('click', async () => { await checkElite(); showRank(); });
-roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v11' : 'Online indisponível neste acesso. Use o treino com bots.');
+roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v12' : 'Online indisponível neste acesso. Use o treino com bots.');
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
   me.name = $('nick').value.trim().slice(0,14) || 'Jogador';
@@ -2528,7 +2536,7 @@ function step(dt, now) {
     scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i,1);
   }
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = matched?.bot ? 'Ranqueada contra bots · v11' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = matched?.bot ? 'Ranqueada contra bots · v12' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function loop() {
   requestAnimationFrame(loop);

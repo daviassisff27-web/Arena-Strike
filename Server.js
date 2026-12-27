@@ -25,18 +25,34 @@ const server=http.createServer(async(q,res)=>{
       let changed=false;for(const k of ['k','d','m','w','l','best','hits','shots']){const v=Math.min(1e9,Math.floor(Number(d[k])));if(v>(u.stats[k]||0)){u.stats[k]=v;changed=true}}
       if(changed)await save()}
     return out(200,u.stats)}
-  if(q.method==='POST'&&(url==='/api/login'||url==='/api/register')){
+  if(url==='/api/check'){const n=(new URLSearchParams(q.url.split('?')[1]).get('name')||'').toLowerCase();return out(200,{free:/^[a-z0-9_]{3,14}$/.test(n)&&!Object.hasOwn(db,n)})}
+  if(q.method==='POST'&&['/api/login','/api/register','/api/recover'].includes(url)){
     const ip=String(q.headers['x-forwarded-for']||q.socket.remoteAddress);tries.set(ip,(tries.get(ip)||0)+1);
     if(tries.get(ip)>30)return out(429,{error:'Muitas tentativas. Espere um minuto.'});
     let body='';for await(const c of q){body+=c;if(body.length>500)return q.destroy()}
-    let n,p;try{({name:n,pass:p}=JSON.parse(body))}catch{return out(400,{error:'Dados inválidos.'})}
-    if(!/^[A-Za-z0-9_]{3,14}$/.test(n)||String(p).length<6)return out(400,{error:'Nome: 3 a 14 letras ou números. Senha: 6 ou mais.'});
-    const key=n.toLowerCase();
+    let d;try{d=JSON.parse(body)||{}}catch{return out(400,{error:'Dados inválidos.'})}
+    const n=String(d.name||'').trim(),p=String(d.pass||''),email=String(d.email||'').trim().toLowerCase();
+    const byMail=e=>Object.keys(db).find(k=>db[k].email===e);
+    const key=(n.includes('@')?byMail(n.toLowerCase()):n.toLowerCase())||'';
+    const newCode=u=>{const code=crypto.randomBytes(5).toString('hex').toUpperCase();u.rec=hash(code,u.salt);return code};
+    if(p.length<6)return out(400,{error:'A senha precisa de 6 ou mais caracteres.'});
+    let recovery;
     if(url==='/api/register'){
+      if(!/^[A-Za-z0-9_]{3,14}$/.test(n))return out(400,{error:'Nome: 3 a 14 letras, números ou _.'});
+      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>80)return out(400,{error:'E-mail inválido.'});
       if(Object.hasOwn(db,key))return out(409,{error:'Esse nome já existe.'});
-      const salt=crypto.randomBytes(16).toString('hex');db[key]={id:crypto.randomUUID(),name:key,salt,hash:hash(p,salt),pts:1000,w:0,l:0,games:0,season:season()};await save();
-    }else if(!Object.hasOwn(db,key)||db[key].hash!==hash(p,db[key].salt))return out(401,{error:'Nome ou senha incorretos.'});
-    return out(200,{token:sign(key),name:key});
+      if(byMail(email))return out(409,{error:'Esse e-mail já tem conta.'});
+      const salt=crypto.randomBytes(16).toString('hex');db[key]={id:crypto.randomUUID(),name:key,email,salt,hash:hash(p,salt),pts:1000,w:0,l:0,games:0,season:season()};
+      recovery=newCode(db[key]);await save();
+    }else if(url==='/api/recover'){
+      const u=Object.hasOwn(db,key)&&db[key];
+      if(!u||!u.rec||u.rec!==hash(String(d.code||'').trim().toUpperCase(),u.salt))return out(401,{error:'Nome ou código de recuperação incorreto.'});
+      u.hash=hash(p,u.salt);recovery=newCode(u);await save();
+    }else{
+      if(!Object.hasOwn(db,key)||db[key].hash!==hash(p,db[key].salt))return out(401,{error:'Nome ou senha incorretos.'});
+      if(!db[key].rec){recovery=newCode(db[key]);await save()} // contas antigas ganham um código
+    }
+    return out(200,{token:sign(key),name:key,recovery});
   }
   // só estes arquivos são públicos (server.js e os dados nunca são enviados)
   const name=url==='/'?'index.html':url.slice(1);
