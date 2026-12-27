@@ -1319,7 +1319,7 @@ let aiming = false, firing = false, ads = 0, kick = 0, flashT = 0, healAt = 0, s
 const move = { x:0, y:0 }, slideDir = V();
 try { sens = clamp(parseFloat(localStorage.getItem('arena_sens')) || 1, .4, 2.5); } catch(e) {}
 const humans = () => peers.size;
-const botsOn = () => !ranked && (!online || humans() === 0);
+const botsOn = () => !!matched?.bot || (!ranked && (!online || humans() === 0));
 
 // ---------- UI ----------
 function feed(text) {
@@ -1461,7 +1461,7 @@ function hurtBot(b, dmg, by, byTeam) {
 }
 function updateBots(dt, now) {
   if (!botsOn()) { if (actors.length) clearBots(); return; }
-  const lv = LEVELS[picks.bot];
+  const lv = LEVELS[matched?.bot ? (rank.pts < 1600 ? 0 : rank.pts < 2200 ? 1 : 2) : picks.bot];
   for (const b of actors) {
     if (!b.alive) { animate3(b.mesh, dt, false, 0, false, false, false); if (now > b.respawnAt) placeBot(b); continue; }
     const foes = actors.filter(a => a.alive && a.team !== b.team).map(a => ({ pos:a.pos, bot:a }));
@@ -1985,7 +1985,18 @@ function mmTick(t) {
     if (m.go) { t.match = m; t.team = mine[1] ? 1 : 0; t.start = Date.now() + 5000; }
   } else if (host.id !== pid && t.me.ack) { t.me.ack = ''; say(); }
   const found = Math.min(need, t.list.length), sec = (Date.now() - t.since)/1000 | 0;
+  if (sec >= 20 && found < need && !t.me.ack) return mmBots(t);
   mmShow('PROCURANDO PARTIDA RANQUEADA', `Modo: ${t.n}v${t.n}\nJogadores encontrados: ${found}/${need}\nVagas restantes: ${need-found}\nTempo de busca: ${String(sec/60|0).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}\nAguardando outros jogadores...`);
+}
+// ninguém achado em 20 s: ranqueada contra bots, valendo pontos
+function mmBots(t) {
+  clearInterval(t.timer); mm = null; t.q.leave().catch(() => {});
+  const g = matched = { n:t.n, old:{ mode:picks.mode, map:picks.map }, end:0, bot:true };
+  const maps = MM_MAPS[t.n];
+  picks.mode = String(t.n); picks.map = String(maps[Math.random()*maps.length|0]); ranked = true; online = false; fair = false;
+  setup(); me.team = Math.random()*2|0;
+  $('mm').style.display = 'none'; enter(); makeBots(); g.end = performance.now() + ROUND*1000; NET.botStart(g.n);
+  feed('Ninguém encontrado: ranqueada contra bots');
 }
 async function mmPlay(t) {
   clearInterval(t.timer); mm = null;
@@ -2309,6 +2320,7 @@ let netAcc = 0, frames = 0, fpsAt = 0, bannerUntil = 0, lastScore = [0,0];
 let slot = 0, sub = 0;
 function endMatch(a, b, now) {
   if (matched && fair && a !== b && room) NET.result(room, a, b, me.k, me.d);
+  if (matched?.bot && a !== b) NET.botResult(a, b, me.team, me.k, me.d);
   fair = false;
   $('banner').textContent = (a === b ? 'Empate' : (a > b ? 0 : 1) === me.team ? 'VITÓRIA' : 'DERROTA') + `  ${a} x ${b}`;
   $('banner').style.display = 'block'; bannerUntil = now + 4000;
@@ -2415,7 +2427,7 @@ function step(dt, now) {
     scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i,1);
   }
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = matched?.bot ? 'Ranqueada contra bots' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function loop() {
   requestAnimationFrame(loop);

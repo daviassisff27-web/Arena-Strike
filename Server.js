@@ -61,10 +61,20 @@ function settle(m){
     const c=clients.get(n);if(c)send(c,{t:'rank',pts:u.pts,delta:u.pts-before,won})}
   save();
 }
+// ranqueada contra bots: um resultado por partida iniciada
+function settleBot(c,m){
+  const B=c.bot,a=m.a|0,b=m.b|0;
+  if(!B||a===b||a<0||b<0||Date.now()-B.at<Number(E.MIN_MATCH_MS??30000))return;
+  c.bot=null;
+  const tm=m.tm===1?1:0;
+  settle({score:a+':'+b,roster:new Map([[c.name,tm]]),reports:new Map([[c.name,{k:Math.max(0,m.k|0),d:Math.max(0,m.d|0)}]])});
+}
 function handle(c,m){
   if(m.t==='auth'){const n=who(m.token);if(!n)return send(c,{t:'denied'});
     const old=clients.get(n);if(old&&old!==c)old.sock.destroy();c.name=n;clients.set(n,c);return send(c,{t:'hello',id:c.id,name:n,pts:user(n).pts,ice:ICE})}
   if(!c.name)return;
+  if(m.t==='botstart'){c.bot={at:Date.now()};return}
+  if(m.t==='botresult')return settleBot(c,m);
   const r=String(m.r||'').slice(0,60);
   if(m.t==='join'){if(c.rooms.size>7)return;let room=rooms.get(r);if(!room)rooms.set(r,room={members:new Set()});
     room.members.add(c);c.rooms.set(r,null);return send(c,{t:'joined',r,list:[...room.members].filter(x=>x!==c).map(x=>({peer:x.id,presence:x.rooms.get(r)}))})}

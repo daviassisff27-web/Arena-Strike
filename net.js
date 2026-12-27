@@ -35,6 +35,8 @@ const NET=window.NET={
   }),
   start:(room,n)=>send({t:'start',r:room.name,n}),
   result:(room,a,b,k,d)=>send({t:'result',r:room.name,a,b,k,d}),
+  botStart:n=>send({t:'botstart',n}),
+  botResult:(a,b,tm,k,d)=>send({t:'botresult',a,b,tm,k,d}),
   voice(team){[...pcs.keys()].filter(p=>!team.includes(p)).forEach(drop);
     team.filter(p=>!pcs.has(p)&&id<p).forEach(async p=>{const {pc}=peer(p),t=pc.addTransceiver('audio',{direction:'sendrecv'});await t.sender.replaceTrack(track);await pc.setLocalDescription();send({t:'rtc',to:p,d:{s:pc.localDescription}})})},
   mic(t){track=t;pcs.forEach(e=>e.pc.getTransceivers()[0]?.sender.replaceTrack(t))}
