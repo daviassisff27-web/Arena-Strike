@@ -2379,8 +2379,8 @@ function rounds(now) {
     text('scoreA', 'Azul ' + lastScore[0]); text('scoreB', lastScore[1] + ' Vermelho');
     if (g.end && !g.over && (!left || Math.max(...lastScore) >= GOALS[g.n])) {
       g.over = true; if (!peers.size) fair = false;
-      send('end', { rd:0, a:lastScore[0], b:lastScore[1] }); endMatch(...lastScore, now);
       setTimeout(() => { if (matched === g) $('quit').click(); }, 4000);
+      try { send('end', { rd:0, a:lastScore[0], b:lastScore[1] }); endMatch(...lastScore, now); } catch (e) { console.error(e); feed('Erro no fim da partida: ' + e.message); }
     }
     return;
   }
@@ -2466,7 +2466,7 @@ function step(dt, now) {
     scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i,1);
   }
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = matched?.bot ? 'Ranqueada contra bots' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = matched?.bot ? 'Ranqueada contra bots · v10' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function loop() {
   requestAnimationFrame(loop);
@@ -2506,7 +2506,7 @@ const inventory=t=>{document.querySelector('[data-p=pSkins]').click();if(t)docum
 const card=el('<div id="card"><b>PARTIDA RANQUEADA</b><div id="cr"></div><small style="clear:both">Mapa aleatório</small><canvas></canvas><button id="go">JOGAR ▶</button></div>');
 lb.append(side,card,play);
 const src=play.querySelector('.maps canvas'), cv=card.querySelector('canvas');cv.width=src.width;cv.height=src.height;cv.getContext('2d').drawImage(src,0,0);
-const rk=()=>{const p=rank.pts;$('cr').innerHTML=emblem(elite?6:tierOf(p),48)+(elite?'Lenda Suprema':rankName(p))+'<br>'+(above(p)<1500?above(p)%100+' / 100':p+' pontos')};
+window.rk=()=>{const p=rank.pts;$('cr').innerHTML=emblem(elite?6:tierOf(p),48)+(elite?'Lenda Suprema':rankName(p))+'<br>'+(above(p)<1500?above(p)%100+' / 100':p+' pontos')};
 rk();setInterval(rk,3000);
 card.querySelector('#go').onclick=()=>$('rankBtn').click();
 CHARS.forEach((c,i)=>{const b=$('chDots').children[i];b.textContent=c.name+'\n'+c.rar;b.style.whiteSpace='pre'});
