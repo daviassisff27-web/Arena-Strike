@@ -25,6 +25,7 @@ const server=http.createServer(async(q,res)=>{
       let changed=false;for(const k of ['k','d','m','w','l','best','hits','shots']){const v=Math.min(1e9,Math.floor(Number(d[k])));if(v>(u.stats[k]||0)){u.stats[k]=v;changed=true}}
       if(changed)await save()}
     return out(200,u.stats)}
+  if(url==='/api/find'){const id=new URLSearchParams(q.url.split('?')[1]).get('id')||'',n=/^\d{9}$/.test(id)&&Object.keys(db).find(k=>db[k].uid===id);return out(200,n?{id,name:n,pts:user(n).pts}:{})}
   if(url==='/api/check'){const n=(new URLSearchParams(q.url.split('?')[1]).get('name')||'').toLowerCase();return out(200,{free:/^[a-z0-9_]{3,14}$/.test(n)&&!Object.hasOwn(db,n)})}
   if(q.method==='POST'&&['/api/login','/api/register','/api/recover'].includes(url)){
     const ip=String(q.headers['x-forwarded-for']||q.socket.remoteAddress);tries.set(ip,(tries.get(ip)||0)+1);
@@ -85,9 +86,13 @@ function settleBot(c,m){
   const tm=m.tm===1?1:0;
   settle({score:a+':'+b,roster:new Map([[c.name,tm]]),reports:new Map([[c.name,{k:Math.max(0,m.k|0),d:Math.max(0,m.d|0)}]])});
 }
+// ID numérico de 9 dígitos, único; contas antigas ganham o seu sem perder nada
+function ensureUid(n){
+  if(!db[n].uid){let id;do id=String(crypto.randomInt(1e8,1e9));while(Object.values(db).some(u=>u.uid===id));db[n].uid=id;save()}
+  return db[n].uid}
 function handle(c,m){
   if(m.t==='auth'){const n=who(m.token);if(!n)return send(c,{t:'denied'});
-    const old=clients.get(n);if(old&&old!==c)old.sock.destroy();c.name=n;clients.set(n,c);return send(c,{t:'hello',id:c.id,name:n,pts:user(n).pts,ice:ICE})}
+    const old=clients.get(n);if(old&&old!==c)old.sock.destroy();c.name=n;clients.set(n,c);return send(c,{t:'hello',uid:ensureUid(n),id:c.id,name:n,pts:user(n).pts,ice:ICE})}
   if(!c.name)return;
   if(m.t==='botstart'){c.bot={at:Date.now()};return}
   if(m.t==='botresult')return settleBot(c,m);
@@ -123,4 +128,4 @@ server.on('upgrade',(q,sock)=>{
   sock.on('close',()=>{clearInterval(timer);[...c.rooms.keys()].forEach(r=>leave(c,r));if(clients.get(c.name)===c)clients.delete(c.name)});
 });
 (async()=>{if(useRedis)db=JSON.parse(await redis(['GET','arena_db'])||'{}');else try{db=JSON.parse(fs.readFileSync('db.json'))}catch{}
-  server.listen(E.PORT||3000,()=>console.log('Arena Strike no ar'))})();
+  Object.keys(db).forEach(ensureUid);server.listen(E.PORT||3000,()=>console.log('Arena Strike no ar'))})();
