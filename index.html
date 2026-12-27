@@ -1763,6 +1763,7 @@ function updatePeers(dt) {
     p.yaw += Math.atan2(Math.sin(p.toYaw-p.yaw), Math.cos(p.toYaw-p.yaw))*k;
     p.mesh.position.copy(p.pos); p.mesh.rotation.y = p.yaw + Math.PI;
     animate3(p.mesh, dt, d > .06, d*12 > 5 ? 7 : 4, p.cr, p.sl, p.alive, p.am, p.rl);
+    p.mesh.rotation.x = p.sl && p.alive ? -1.15 : 0; if (p.sl) p.mesh.position.y += .15;
   });
 }
 function bind(r) {
@@ -2496,7 +2497,7 @@ function tpsRender(dt) {
   const ease = r => 1 - Math.exp(-r*dt);
   tpsOff.x += (best.x - tpsOff.x) * ease(8);
   tpsOff.z += (best.z - tpsOff.z) * ease(best.z < tpsOff.z ? 18 : 4);   // aproxima rápido, afasta devagar
-  tpsOff.y = .35 + Math.max(0, 1 - tpsOff.z/1.6) * .55;   // perto da parede, olha por cima da cabeça
+  tpsOff.y = .35 + Math.max(0, 1 - tpsOff.z/1.6) * .3;   // perto da parede, olha por cima da cabeça
   const moved = Math.hypot(eyePos.x - tpsLast.x, eyePos.z - tpsLast.z); tpsLast.copy(eyePos);
   const key = me.team + '/' + cfg.ch + '/' + cfg.sk;
   if (key !== tpsKey) { tpsKey = key; tpsBody = makeAvatar(me.team, +cfg.ch, me.gun, +cfg.sk); }
@@ -2516,8 +2517,12 @@ function tpsRender(dt) {
   tpsBody.position.set(eyePos.x, jumpY, eyePos.z); tpsBody.rotation.y = Math.atan2(fwd.x, fwd.z);
   if (me.lastShot !== tpsShot) { tpsShot = me.lastShot; tpsBody.userData.fireT = .1; tpsBody.userData.flashT = .05; }
   animate3(tpsBody, dt, moved > .01, moved/Math.max(dt,.001) > 5 ? 7 : 4, crouch, slideT > 0, true, true, !!me.reloadAt);
+  const sliding = slideT > 0;
+  tpsBody.rotation.x += ((sliding ? -1.15 : 0) - tpsBody.rotation.x) * ease(14);
+  if (sliding) tpsBody.position.y += .15;
   tpsCam.fov = camera.fov; tpsCam.aspect = camera.aspect; tpsCam.near = camera.near; tpsCam.far = camera.far; tpsCam.updateProjectionMatrix();
   tpsCam.position.copy(eyePos).add(tpsOff.clone().applyQuaternion(rot));
+  tpsCam.position.y = Math.max(tpsCam.position.y, jumpY + (slideT > 0 ? 1.7 : 1.85));
   tpsCam.lookAt(eyePos.clone().addScaledVector(fwd, tpsDist));
   scene.add(tpsBody); renderer.clear(); renderer.render(scene, tpsCam); scene.remove(tpsBody);
   return true;
@@ -2622,6 +2627,94 @@ function domTick(now) {
   domHud.innerHTML = dom.zones.filter(z => z.mesh.visible).map(z => '<span style="margin:0 8px;color:' + domColor(z.owner) + '">' + z.name + ' ' + Math.round(Math.abs(z.prog)*100) + '%</span>').join('');
   if (Math.max(...lastScore) >= 100 || !dom.left) domEnd(...lastScore, now);
   if (now > bannerUntil) $('banner').style.display = 'none';
+}
+// ---------- sala privada: espera com equipes, chat, expulsar e iniciar ----------
+{
+  const box = document.createElement('div');
+  box.style.cssText = 'display:none;position:fixed;inset:0;z-index:45;overflow:auto;background:linear-gradient(#0a1c46 50%,#3a0a14);color:#fff;font:14px system-ui;padding:14px;text-align:center';
+  document.body.appendChild(box);
+  let meta = null, code = '', host = false, slot = 0, set = { map:'0', mode:'4' }, chat = [], timer = 0;
+  const el2 = (tag, txt, to, f) => { const e = document.createElement(tag); e.textContent = txt; e.style.margin = '3px'; if (tag === 'button') e.style.padding = '9px 14px'; if (f) e.onclick = f; to.appendChild(e); return e; };
+  const all = () => meta ? meta.peers().filter(p => p.presence.id) : [];
+  const boss = () => all().find(p => p.presence.host);
+  function leave(msg) { clearInterval(timer); meta?.leave().catch(() => {}); meta = null; chat = []; home(msg); }
+  function home(msg) {
+    box.replaceChildren(); el2('h2','Sala privada',box);
+    const c = el2('input','',box), p = el2('input','',box);
+    c.placeholder = 'Código (para entrar)'; c.inputMode = 'numeric'; c.maxLength = 6; p.placeholder = 'Senha (mínimo 4)'; p.type = 'password';
+    el2('div','',box);
+    el2('button','Criar sala',box,() => open(true, String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000), p.value));
+    el2('button','Entrar',box,() => open(false, c.value.trim(), p.value));
+    el2('button','Voltar',box,() => box.style.display = 'none');
+    el2('p', msg || '', box);
+  }
+  async function open(isHost, c, pass) {
+    if (!/^\d{6}$/.test(c) || pass.length < 4) return home('Use um código de 6 números e senha de 4 caracteres ou mais.');
+    try {
+      const api = await roomApi; if (!api) throw 0;
+      meta = await api.join(await roomName(c, pass, 'sala')); code = c; host = isHost; box.dataset.pass = pass;
+      await new Promise(r => setTimeout(r, 1200));
+      if (!host && !boss()) return leave('Sala não encontrada. Confira o código e a senha.');
+      const others = all().filter(p => !p.isMe);
+      if (!host) set = boss().presence.set;
+      if (others.length >= set.mode*2) return leave('Sala cheia.');
+      slot = others.filter(p => p.presence.team === 0).length > others.filter(p => p.presence.team === 1).length ? 1 : 0;
+      const fromBoss = m => boss() && m.peer === boss().peer;
+      meta.on('go', m => { if (fromBoss(m)) start(m.data); });
+      meta.on('kick', m => { if (fromBoss(m) && m.data.id === pid) leave('Você foi removido da sala.'); });
+      meta.on('close', m => { if (fromBoss(m)) leave('O criador fechou a sala.'); });
+      meta.on('chat', m => { chat = [...chat.slice(-5), String(m.data.t).slice(0,90)]; draw(); });
+      await tell(); draw(); timer = setInterval(() => { if (!inGame) { tell(); refreshList(); } }, 1500);
+    } catch(e) { console.error(e); leave('Não consegui conectar. Tente de novo.'); }
+  }
+  const tell = () => meta?.presence({ id:pid, n:$('nick').value.slice(0,14) || 'Jogador', team:slot, host, g:inGame ? 1 : 0, ...(host ? { set } : {}) });
+  let list, log;
+  function draw() {
+    if (!meta) return;
+    const typed = box.querySelector('#salaMsg')?.value || '';
+    box.replaceChildren(); el2('h2','Sala ' + code, box);
+    if (host) {
+      const map = el2('select','',box), mode = el2('select','',box);
+      MAP_NAMES.forEach((n,i) => map.add(new Option(n, i))); [['1','1v1'],['2','2v2'],['4','4v4']].forEach(([v,n]) => mode.add(new Option(n, v)));
+      map.value = set.map; mode.value = set.mode;
+      map.onchange = mode.onchange = () => { set = { map:map.value, mode:mode.value }; tell(); refreshList(); };
+    }
+    list = el2('div','',box);
+    el2('button','Trocar de equipe',box,() => { if (all().filter(p => !p.isMe && p.presence.team === 1-slot).length < (boss()?.presence.set || set).mode) { slot = 1-slot; tell(); setTimeout(refreshList, 200); } });
+    if (host) el2('button','INICIAR PARTIDA',box,() => {
+      const t = all().map(p => p.presence.team);
+      if (!t.includes(0) || !t.includes(1)) return feed('Precisa de pelo menos um jogador em cada equipe.');
+      meta.emit('go', set);
+    });
+    el2('button', host ? 'Fechar sala' : 'Sair da sala', box, async () => { if (host) await meta.emit('close', {}); leave(); });
+    log = el2('div', '', box);
+    chat.forEach(t => el2('div', t, log));
+    const inp = el2('input','',box); inp.id = 'salaMsg'; inp.placeholder = 'Mensagem'; inp.value = typed;
+    el2('button','Enviar',box,() => { const t = inp.value.trim(); if (!t) return; inp.value = ''; meta.emit('chat', { t:($('nick').value || 'Jogador') + ': ' + t }); });
+    refreshList();
+  }
+  function refreshList() {
+    if (!meta || !list) return;
+    const cur = boss()?.presence.set || set;
+    list.replaceChildren(); el2('b', MAP_NAMES[cur.map] + ' · ' + cur.mode + 'v' + cur.mode, list);
+    [0,1].forEach(t => {
+      el2('h3', t ? 'Equipe Vermelha' : 'Equipe Azul', list).style.color = t ? '#ff6b75' : '#6bb4ff';
+      const team = all().filter(p => p.presence.team === t);
+      for (let i = 0; i < cur.mode; i++) {
+        const p = team[i]?.presence, row = el2('div', p ? '● ' + p.n + ' · ' + p.id + (p.host ? ' · criador' : '') + (p.g ? ' · em partida' : ' · na sala') : 'Vaga livre', list);
+        row.style.cssText = 'max-width:420px;margin:3px auto;padding:8px;background:#0008';
+        if (p && host && !team[i].isMe) el2('button','Expulsar',row,() => meta.emit('kick', { id:p.id }));
+      }
+    });
+  }
+  function start(cfgRoom) {
+    if (inGame) return;
+    picks.map = String(cfgRoom.map); picks.mode = String(cfgRoom.mode); picks.team = String(slot); ranked = false;
+    $('room').value = code; $('pass').value = box.dataset.pass; box.style.display = 'none';
+    $('pOnline').style.display = 'block'; $('online').click(); setTimeout(tell, 2000);
+  }
+  $('quit').addEventListener('click', () => { if (meta) setTimeout(() => { box.style.display = 'block'; tell(); draw(); }, 300); });
+  window.openPriv = () => { box.style.display = 'block'; meta ? draw() : home(); };
 }
 const ROUND = 180;
 const clock = new THREE.Clock();
@@ -2814,7 +2907,7 @@ lb.append(side,card,play);
   const close=()=>hub.style.display='none';
   const PAGES={
     main:['Jogar',[['🌐','Jogar online','Partidas com outros jogadores',()=>showModes('online')],['🏆','Jogar ranqueada','Dispute patentes',()=>showModes('ranked')],['🎯','Treinamento','Pratique com bots',()=>showModes('train')]]],
-    online:['Jogar online',[['⚔️','Mata-mata em equipe','Elimine a equipe adversária. Jogar agora',()=>{close();$('quick').click()}],['👥','Amigos online','Ver e convidar para jogar junto',()=>{close();const b=document.querySelector('[data-p=pFr]');b?b.click():$('pFr').style.display='block'}]]],
+    online:['Jogar online',[['🔒','Sala privada','Crie ou entre com senha',()=>{close();window.openPriv()}],['⚔️','Mata-mata em equipe','Elimine a equipe adversária. Jogar agora',()=>{close();$('quick').click()}],['👥','Amigos online','Ver e convidar para jogar junto',()=>{close();const b=document.querySelector('[data-p=pFr]');b?b.click():$('pFr').style.display='block'}]]],
     ranked:['Ranqueada',[['🚩','Dominação','Capture A, B e C. Contra bots',()=>{close();window.domStart('dom')}],['🔥','Ponto Quente','O objetivo muda de lugar. Contra bots',()=>{close();window.domStart('hot')}],['💀','Eliminação','Uma vida por rodada. Contra bots',()=>{close();window.domStart('elim')}],['🏆','Mata-mata ranqueado','Vale pontos de patente. Jogar',()=>{close();$('rankBtn').click()}]]],
     train:['Treinamento',[['🎯','Treino com bots','Não conta na ranqueada. Jogar',()=>{close();$('train').click()}]]]
   };
