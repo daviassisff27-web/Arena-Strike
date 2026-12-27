@@ -1549,8 +1549,8 @@ function hurtBot(b, dmg, by, byTeam) {
   if (!b.alive || performance.now() < b.safeUntil) return 0;
   const dealt = Math.min(dmg, b.hp); b.hp -= dealt; b.tag.userData.draw(b.hp);
   if (b.hp <= 0) {
-    b.alive = false; b.respawnAt = performance.now() + 2500; botScore[byTeam]++;
-    feed(by + ' eliminou ' + b.name);
+    b.alive = false; b.respawnAt = performance.now() + 2500; botScore[byTeam]++; b.d=(b.d||0)+1; botKill(by);
+    b.d=(b.d||0)+1; botKill(by); feed(by + ' eliminou ' + b.name);
   }
   return dealt;
 }
@@ -1623,7 +1623,7 @@ function hurtMe(dmg, by, killerPeer, byTeam) {
     me.alive = false; me.d++; career.d++; streak = 0; save(); me.respawnAt = performance.now() + 3000; healAt = 0; setAim(false); firing = false;
     $('deadBy').textContent = 'Eliminado por ' + by; $('dead').style.display = 'flex';
     if (killerPeer) send('kill', { killer:killerPeer, kn:by, vn:me.name });
-    else { botScore[byTeam]++; feed(by + ' eliminou você'); }
+    else { botScore[byTeam]++; botKill(by); feed(by + ' eliminou você'); }
   }
   ui(); presence();
 }
@@ -2026,7 +2026,20 @@ let mm = null, matched = null;
 const MM_MAPS = { 2:[0,5], 4:[0,1,2,3,4] }, MAP_NAMES = ['Labirinto','Bairro Abandonado','Base Militar','Vila Urbana','Complexo Industrial','Arena Duelo'];
 let pid = '';
 try { pid = localStorage.getItem('arena_pid') || ''; } catch(e) {}
-if (!pid) { pid = Math.random().toString(36).slice(2,12); try { localStorage.setItem('arena_pid', pid); } catch(e) {} }
+// IDs só numéricos. A conversão é sempre igual, então os dois amigos chegam ao mesmo número.
+const numId = v => { if (/^\d{10}$/.test(v)) return v; let h = 2166136261n; for (const c of v) h = ((h ^ BigInt(c.charCodeAt(0))) * 1099511628211n) & 0xffffffffffffffffn; return String(1000000000n + h % 9000000000n); };
+if (!pid) pid = String(1000000000 + crypto.getRandomValues(new Uint32Array(1))[0] % 4294967295);
+try {
+  const old = localStorage.getItem('arena_pid'), fr = localStorage.getItem('arena_friends');
+  if (old && old !== numId(old)) localStorage.setItem('arena_pid_antigo', old);
+  if (fr) {
+    const F = JSON.parse(fr); let changed = false;
+    for (const k of ['ok','out','no']) if (F[k]) F[k] = Object.fromEntries(Object.entries(F[k]).map(([id,x]) => { if (numId(id) !== id) changed = true; return [numId(id), x]; }));
+    if (changed) { localStorage.setItem('arena_friends_antigo', fr); localStorage.setItem('arena_friends', JSON.stringify(F)); }
+  }
+} catch(e) {}
+pid = numId(pid);
+try { localStorage.setItem('arena_pid', pid); } catch(e) {}
 const mmShow = (title, info) => { $('mm').style.display = 'flex'; $('mmTitle').textContent = title; $('mmInfo').textContent = info; };
 function mmStop() {
   if (!mm) return;
@@ -2423,11 +2436,79 @@ function drawLobby(now) {
 
 function text(id, v) { const el = $(id); if (el.textContent !== String(v)) el.textContent = v; }
 // ---------- main loop ----------
+// ---------- terceira pessoa ----------
+let tpsOn = true; try { tpsOn = localStorage.getItem('arena_tps') !== '0'; } catch(e) {}
+const tpsBtn = document.createElement('button');
+tpsBtn.style.cssText = 'position:fixed;top:30%;right:8px;z-index:20;padding:8px;background:#000a;color:#fff;border:1px solid #148cff;border-radius:6px;display:none';
+const tpsLabel = () => tpsBtn.textContent = tpsOn ? '3ª pessoa' : '1ª pessoa';
+const tpsToggle = () => { tpsOn = !tpsOn; tpsLabel(); try { localStorage.setItem('arena_tps', tpsOn ? '1' : '0'); } catch(e) {} };
+tpsBtn.onclick = tpsToggle; tpsLabel(); document.body.appendChild(tpsBtn);
+addEventListener('keydown', e => { if (e.code === 'KeyV' && inGame && e.target.tagName !== 'INPUT') tpsToggle(); });
+setInterval(() => tpsBtn.style.display = inGame ? 'block' : 'none', 500);
+const tpsRay = new THREE.Raycaster(), tpsLast = new THREE.Vector3();
+let tpsBody = null, tpsKey = '', tpsDist = 25, tpsFrame = 0, tpsShot = 0;
+function tpsRender(dt) {
+  if (!tpsOn || aiming || !me.alive) return false;   // mirando usa 1ª pessoa (mira e luneta)
+  const key = me.team + '/' + cfg.ch + '/' + cfg.sk;
+  if (key !== tpsKey) { tpsKey = key; tpsBody = makeAvatar(me.team, +cfg.ch, me.gun, +cfg.sk); }
+  setHeld(tpsBody, me.gun, +cfg.sk);
+  const eyePos = camera.position.clone(), rot = camera.quaternion.clone();
+  const fwd = camera.getWorldDirection(new THREE.Vector3());
+  if (tpsFrame++ % 6 === 0) {   // distância do que está na mira
+    tpsRay.setFromCamera({ x:0, y:0 }, camera); tpsRay.far = 80;
+    const hit = tpsRay.intersectObjects(scene.children, true).find(h => !h.object.isSprite && h.distance > 1);
+    tpsDist = hit ? Math.max(4, hit.distance) : 60;
+  }
+  const off = new THREE.Vector3(.65, .35, 2.6).applyQuaternion(rot), len = off.length();
+  off.normalize(); tpsRay.set(eyePos, off); tpsRay.far = len + .25;
+  const wall = tpsRay.intersectObjects(scene.children, true).find(h => !h.object.isSprite);
+  const moved = Math.hypot(eyePos.x - tpsLast.x, eyePos.z - tpsLast.z); tpsLast.copy(eyePos);
+  tpsBody.position.set(eyePos.x, jumpY, eyePos.z); tpsBody.rotation.y = yaw + Math.PI;
+  if (me.lastShot !== tpsShot) { tpsShot = me.lastShot; tpsBody.userData.fireT = .1; tpsBody.userData.flashT = .05; }
+  animate3(tpsBody, dt, moved > .01, moved/Math.max(dt,.001) > 5 ? 7 : 4, crouch, slideT > 0, true, true, !!me.reloadAt);
+  camera.position.addScaledVector(off, wall ? Math.max(.2, wall.distance - .25) : len);
+  camera.lookAt(eyePos.clone().addScaledVector(fwd, tpsDist));
+  scene.add(tpsBody); renderer.clear(); renderer.render(scene, camera); scene.remove(tpsBody);
+  camera.position.copy(eyePos); camera.quaternion.copy(rot);
+  return true;
+}
 const ROUND = 180;
 const clock = new THREE.Clock();
 let netAcc = 0, frames = 0, fpsAt = 0, bannerUntil = 0, lastScore = [0,0];
 let slot = 0, sub = 0;
+function botKill(n) { const x = actors.find(o => o.name === n); if (x) x.k = (x.k||0)+1; }
+function showResults(a, b) {
+  const row = (name,team,k,d,you) => ({ name: name||'Jogador', team, k: k||0, d: d||0, you, pts: Math.max(0,(k||0)*100-(d||0)*30) });
+  const list = [row(me.name,me.team,me.k,me.d,true)];
+  if (botsOn()) actors.forEach(o => list.push(row(o.name,o.team,o.k,o.d)));
+  else peers.forEach(p => list.push(row(p.name,p.team,p.k,p.d)));
+  list.sort((x,y) => y.pts-x.pts || y.k-x.k || x.d-y.d);
+  document.getElementById('res')?.remove(); document.exitPointerLock?.();
+  const box = document.createElement('div'); box.id = 'res';
+  box.style.cssText = 'position:fixed;inset:0;z-index:50;overflow:auto;background:#030712f2;color:#fff;font:14px system-ui;padding:16px;text-align:center';
+  const add = (tag,txt,css,to=box) => { const e = document.createElement(tag); e.textContent = txt; e.style.cssText = css||''; to.appendChild(e); return e; };
+  const win = a === b ? -1 : a > b ? 0 : 1;
+  add('h1', win < 0 ? 'Empate' : win === me.team ? 'VITÓRIA' : 'DERROTA', 'margin:0;font:italic 900 40px system-ui;color:' + (win === me.team ? '#ffd21f' : '#ff4a5a'));
+  add('h2', a + ' x ' + b, 'margin:4px');
+  const mvp = list[0];
+  add('div', '★ MVP: ' + mvp.name + ' (' + mvp.k + ' eliminações, ' + mvp.pts + ' pontos)', 'margin:10px;padding:12px;border:2px solid #ffd21f;font-weight:800');
+  [me.team, 1-me.team].forEach(t => {
+    add('h3', t === me.team ? 'Sua equipe' : 'Adversários', 'margin:10px 0 4px;color:' + (t === me.team ? '#3aa0ff' : '#ff4a5a'));
+    list.filter(p => p.team === t).forEach(p => {
+      const r = add('div','', 'display:flex;gap:8px;align-items:center;max-width:620px;margin:3px auto;padding:6px;background:' + (p.you ? '#12408a' : '#101827'));
+      add('b', p.name[0].toUpperCase(), 'width:30px;line-height:30px;border-radius:50%;background:#334', r);
+      add('span', p.name + (p === mvp ? ' ★' : ''), 'flex:1;text-align:left;overflow:hidden', r);
+      add('span', p.k + ' elim. · ' + p.d + ' mortes · ' + p.pts + ' pts', '', r);
+    });
+  });
+  const btn = (txt,f) => { add('button', txt, 'margin:12px 6px;padding:12px 20px;font-weight:800;background:#ffd21f;border:0').onclick = () => { box.remove(); me.safeUntil = performance.now()+2000; f(); }; };
+  btn('Jogar novamente', () => { if (!inGame) $('quick').click(); });
+  btn('Voltar ao lobby', () => { if (inGame) $('quit').click(); });
+  document.body.appendChild(box);
+  me.safeUntil = performance.now() + 60000;
+}
 function endMatch(a, b, now) {
+  showResults(a, b);
   if (matched && fair && a !== b && room) NET.result(room, a, b, me.k, me.d);
   if (matched?.bot && a !== b) NET.botResult?.(a, b, me.team, me.k, me.d);
   fair = false;
@@ -2435,7 +2516,7 @@ function endMatch(a, b, now) {
   $('banner').style.display = 'block'; bannerUntil = now + 4000;
   if (a !== b) career[(a > b ? 0 : 1) === me.team ? 'w' : 'l']++;
   if (a !== b && !training() && (a > b ? 0 : 1) === me.team) { inv = loadInv(); inv.boxes++; saveInv(); boxBadge(); $('banner').textContent += '  +1 CAIXA'; }
-  save(); me.k = me.d = 0; botScore = [0,0]; streak = 0;
+  save(); me.k = me.d = 0; botScore = [0,0]; streak = 0; actors.forEach(o => o.k = o.d = 0);
   respawn(); actors.forEach(placeBot);
 }
 function nextMatch(a, b, now) { sub++; round = slot*100 + sub; endMatch(a, b, now); presence(); }
@@ -2546,7 +2627,7 @@ function loop() {
   const dt = Math.min(.05, clock.getDelta());
   if (!inGame) return drawLobby(now);
   step(dt, now);
-  renderer.clear(); renderer.render(scene, camera); renderer.clearDepth(); renderer.render(vmScene, vmCam);
+  if (!tpsRender(dt)) { renderer.clear(); renderer.render(scene, camera); renderer.clearDepth(); renderer.render(vmScene, vmCam); }
   frames++;
   if (now - fpsAt > 1000) { const fps = Math.round(frames*1000/(now-fpsAt)); $('fps').textContent = fps + ' FPS'; frames = 0; fpsAt = now;
     // lower the resolution a step when the phone cannot keep up
@@ -2581,7 +2662,7 @@ lb.append(side,card,play);
   const close=()=>hub.style.display='none';
   const PAGES={
     main:['Jogar',[['🌐','Jogar online','Partidas com outros jogadores',()=>showModes('online')],['🏆','Jogar ranqueada','Dispute patentes',()=>showModes('ranked')],['🎯','Treinamento','Pratique com bots',()=>showModes('train')]]],
-    online:['Jogar online',[['⚔️','Mata-mata em equipe','Elimine a equipe adversária. Jogar agora',()=>{close();$('quick').click()}]]],
+    online:['Jogar online',[['⚔️','Mata-mata em equipe','Elimine a equipe adversária. Jogar agora',()=>{close();$('quick').click()}],['👥','Amigos online','Ver e convidar para jogar junto',()=>{close();const b=document.querySelector('[data-p=pFr]');b?b.click():$('pFr').style.display='block'}]]],
     ranked:['Ranqueada',[['🏆','Mata-mata ranqueado','Vale pontos de patente. Jogar',()=>{close();$('rankBtn').click()}]]],
     train:['Treinamento',[['🎯','Treino com bots','Não conta na ranqueada. Jogar',()=>{close();$('train').click()}]]]
   };
@@ -2713,15 +2794,16 @@ function draw(){
  $('flist').textContent='';
  if(!net)$('fmsg').textContent='Amigos online só funciona com o jogo publicado como página no Claude.';
  on.forEach((x,id)=>{if(x.req.includes(pid)&&!F.ok[id]&&!F.no[id])row(x.n+' quer ser seu amigo',true,[['Aceitar',()=>F.ok[id]=x.n],['Recusar',()=>F.no[id]=1]])});
- Object.entries(F.ok).forEach(([id,n])=>{const x=on.get(id);row((x?x.n:n)+' · '+id+' · '+(x?(x.g?'Em partida':'Online'):'Offline'),!!x,[...(x&&!x.g?[['Convidar',()=>ask(id)]]:[]),['✕',()=>{delete F.ok[id];F.no[id]=1}]])});
+ Object.entries(F.ok).sort((p,q)=>on.has(q[0])-on.has(p[0])).forEach(([id,n])=>{const x=on.get(id);row((x?x.n:n)+' · '+id+' · '+(x?(x.g?'Em partida':'Online'):'Offline'),!!x,[...(x&&!x.g?[['Convidar',()=>{ask(id);feed('Convite enviado para '+(x.n))}]]:[]),['✕',()=>{delete F.ok[id];F.no[id]=1}]]);const av=document.createElement('b');av.textContent=(x?x.n:String(n))[0]?.toUpperCase()||'?';av.style.cssText='width:30px;line-height:30px;text-align:center;border-radius:50%;background:hsl('+(Number(id)%360)+' 55% 38%)';$('flist').lastChild.prepend(av)});
  Object.entries(F.out).forEach(([id,n])=>row('Pedido enviado: '+n,on.has(id),[['Cancelar',()=>delete F.out[id]]]));
 }
 $('fadd').onclick=()=>{
  const q=$('fq').value.trim(), hit=[...on].find(([id,x])=>id===q||x.n.toLowerCase()===q.toLowerCase()), id=hit?hit[0]:q;
- $('fmsg').textContent=id===pid?'Esse é o seu próprio ID.':F.ok[id]||F.out[id]?'Já está na sua lista.':!hit&&!/^[a-z0-9]{8,10}$/.test(q)?'Não achei online. Use o ID.':(delete F.no[id],F.out[id]=hit?hit[1].n:q,store(),send(),'Pedido enviado. Ele aparece quando os dois estiverem online.');
+ $('fmsg').textContent=id===pid?'Esse é o seu próprio ID.':F.ok[id]||F.out[id]?'Já está na sua lista.':!hit&&!/^\d{10}$/.test(q)?'Não achei online. Use o ID.':(delete F.no[id],F.out[id]=hit?hit[1].n:q,store(),send(),'Pedido enviado. Ele aparece quando os dois estiverem online.');
  draw();
 };
-function send(){if(net)net.presence({id:pid,n:$('nick').value.slice(0,14)||'Jogador',g:inGame?1:0,req:Object.keys(F.out),fr:Object.keys(F.ok),inv:invite}).catch(()=>{})}
+var declined='';
+function send(){if(net)net.presence({no:declined,id:pid,n:$('nick').value.slice(0,14)||'Jogador',g:inGame?1:0,req:Object.keys(F.out),fr:Object.keys(F.ok),inv:invite}).catch(()=>{})}
 // quem convida cria uma sala com senha aleatória e entra nela
 function ask(to){
  const mode=training()?'4':picks.mode, code='sq'+Math.random().toString(36).slice(2,9);
@@ -2737,10 +2819,11 @@ function tick(){
  on=now;
  on.forEach((x,id)=>{
   if(F.out[id]&&(x.fr.includes(pid)||x.req.includes(pid))){F.ok[id]=x.n;delete F.out[id];store()}
+  if(invite&&invite.to===id&&x.no===invite.code){feed(x.n+' recusou o convite');invite=null}
   const v=x.inv;
   if(v&&v.to===pid&&F.ok[id]&&!seen.has(v.code)&&!inGame){seen.add(v.code);pending=id;
    const box=$('inv');box.textContent=x.n+' convidou você · '+v.mode+'v'+v.mode+' ';
-   [['ACEITAR',()=>{const live=on.get(pending)?.inv;if(live&&live.code===v.code)join(live);else feed('Convite expirado')}],['RECUSAR',()=>{}]].forEach(([n,f])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{box.style.display='none';f()};box.appendChild(b)});
+   [['ACEITAR',()=>{const live=on.get(pending)?.inv;if(live&&live.code===v.code)join(live);else feed('Convite expirado')}],['RECUSAR',()=>{declined=v.code;send()}]].forEach(([n,f])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{box.style.display='none';f()};box.appendChild(b)});
    box.style.display='block';setTimeout(()=>box.style.display='none',45000)}
  });
  send();if($('pFr').style.display==='block'&&document.activeElement!==$('fq'))draw();
