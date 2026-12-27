@@ -74,7 +74,7 @@ function connect(token){
   ws.onclose=()=>{box.style.display='flex';msg.textContent='Conexão perdida. Feche e abra o jogo.'};
   ws.onmessage=v=>{const m=JSON.parse(v.data),R=rooms.get(m.r);
     if(m.t==='denied'){localStorage.removeItem('arena_token');location.reload()}
-    if(m.t==='hello'){id=m.id;ice=m.ice;box.style.display='none';const n=document.getElementById('nick');n.value=m.name;n.readOnly=true;NET.onRank?.(m.pts);done(NET)}
+    if(m.t==='hello'){NET.uid=m.uid;id=m.id;ice=m.ice;box.style.display='none';const n=document.getElementById('nick');n.value=m.name;n.readOnly=true;NET.onRank?.(m.pts);done(NET)}
     if(m.t==='rank')NET.onRank?.(m.pts,m.delta,m.won);
     if(m.t==='rtc')rtc(m.from,m.d).catch(console.warn);
     if(!R)return;
