@@ -1,5 +1,5 @@
 // A cada atualização do jogo, aumente o número da versão.
-const VERSION = 'arena-strike-v7';
+const VERSION = 'arena-strike-v8';
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js';
 const FILES = ['./', './index.html', './manifest.json', './net.js', './icon-192.png', './icon-512.png',
   './maskable-192.png', './maskable-512.png', THREE_URL];
@@ -34,6 +34,10 @@ self.addEventListener('fetch', e => {
         return (await cache.match('./index.html')) || Response.error();
       }
     })());
+  } else if (url.endsWith('/net.js')) {
+    // net.js: rede primeiro, para não ficar versão velha junto com o index.html novo
+    e.respondWith(fetch(e.request.url, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(r.status); return r; })
+      .catch(() => caches.open(VERSION).then(c => c.match(url))));
   } else if (ALLOWED.has(url)) {
     e.respondWith(caches.open(VERSION).then(c => c.match(url)).then(hit => hit || fetch(e.request)));
   }

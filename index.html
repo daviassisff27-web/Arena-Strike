@@ -1995,7 +1995,7 @@ function mmBots(t) {
   const maps = MM_MAPS[t.n];
   picks.mode = String(t.n); picks.map = String(maps[Math.random()*maps.length|0]); ranked = true; online = false; fair = false;
   setup(); me.team = Math.random()*2|0;
-  $('mm').style.display = 'none'; enter(); makeBots(); g.end = performance.now() + ROUND*1000; NET.botStart(g.n);
+  $('mm').style.display = 'none'; enter(); makeBots(); g.end = performance.now() + ROUND*1000; if (NET.botStart) NET.botStart(g.n); else feed('Atualize o net.js: partida não vai valer pontos');
   feed('Ninguém encontrado: ranqueada contra bots');
 }
 async function mmPlay(t) {
@@ -2320,7 +2320,7 @@ let netAcc = 0, frames = 0, fpsAt = 0, bannerUntil = 0, lastScore = [0,0];
 let slot = 0, sub = 0;
 function endMatch(a, b, now) {
   if (matched && fair && a !== b && room) NET.result(room, a, b, me.k, me.d);
-  if (matched?.bot && a !== b) NET.botResult(a, b, me.team, me.k, me.d);
+  if (matched?.bot && a !== b) NET.botResult?.(a, b, me.team, me.k, me.d);
   fair = false;
   $('banner').textContent = (a === b ? 'Empate' : (a > b ? 0 : 1) === me.team ? 'VITÓRIA' : 'DERROTA') + `  ${a} x ${b}`;
   $('banner').style.display = 'block'; bannerUntil = now + 4000;
