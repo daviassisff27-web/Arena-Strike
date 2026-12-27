@@ -2544,7 +2544,7 @@ function tpsRender(dt) {
   }
 }
 // ---------- Dominação (contra bots) ----------
-var dom = { on:false, kind:'dom', wins:[0,0], active:0, score:[0,0], zones:[], left:300, last:0, oldMode:'4' };
+var custom = null, dom = { net:null, host:false, len:300, sent:0, on:false, kind:'dom', wins:[0,0], active:0, score:[0,0], zones:[], left:300, last:0, oldMode:'4' };
 const domHud = document.createElement('div');
 domHud.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:15;pointer-events:none;font:900 20px system-ui;text-shadow:0 1px 3px #000;display:none;white-space:nowrap';
 document.body.appendChild(domHud);
@@ -2561,10 +2561,10 @@ function domPoints() {   // três pontos livres e alcançáveis do mapa
     if (p) used.push(p); return p;
   }).filter(Boolean);
 }
-function domReset() { dom.wins = [0,0]; NET.botStart?.(); dom.score = [0,0]; dom.left = 300; dom.last = performance.now(); dom.zones.forEach(z => { z.owner = -1; z.prog = 0; }); }
+function domReset() { dom.wins = [0,0]; if (!dom.net) NET.botStart?.(); dom.score = [0,0]; dom.left = dom.len; dom.last = performance.now(); dom.zones.forEach(z => { z.owner = -1; z.prog = 0; }); }
 function domStop() {
   if (!dom.on) return;
-  dom.on = false; picks.mode = dom.oldMode; domHud.style.display = 'none';
+  dom.on = false; dom.net = null; dom.len = 300; picks.mode = dom.oldMode; domHud.style.display = 'none';
   dom.zones.forEach(z => scene.remove(z.mesh)); dom.zones = [];
 }
 window.domStart = kind => {
@@ -2584,6 +2584,7 @@ function domGoal(b) {
   return list.length ? list[actors.indexOf(b) % list.length].pos : b.pos;
 }
 function domEnd(a, b, now) {
+  if (dom.net) { dom.net.emit('domend', { a, b }); domReset(); return; }
   if (a !== b) NET.botResult?.(a, b, me.team, me.k, me.d);
   endMatch(a, b, now); domReset();
 }
@@ -2602,12 +2603,35 @@ function elimTick(now) {   // sem reaparecer até a rodada acabar
   domHud.textContent = 'Vivos: ' + alive[0] + ' x ' + alive[1];
   if (now > bannerUntil) $('banner').style.display = 'none';
 }
+function domZone(pos, i) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.2,.3,32,1,true), new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:.6, side:THREE.DoubleSide, depthWrite:false }));
+  mesh.position.set(pos.x,.2,pos.z); scene.add(mesh);
+  return { pos, mesh, name:'ABC'[i], owner:-1, prog:0 };
+}
+function domOnline(kind, net, isHost, secs) {
+  domStop(); Object.assign(dom, { on:true, kind, net, host:isHost, len:secs, left:secs, score:[0,0], last:performance.now(), oldMode:picks.mode });
+  domHud.style.display = 'block';
+}
+function domState(d) {   // recebido do criador
+  if (!dom.on || dom.host || !inGame) return;
+  d.z.forEach((v,i) => { const z = dom.zones[i] ||= domZone(V(v[0],0,v[1]), i); z.owner = v[2]; z.prog = v[3]; z.mesh.visible = !!v[4]; z.mesh.material.color.set(domColor(z.owner)); });
+  dom.score = d.s; dom.left = d.l;
+}
+function domShow() {
+  lastScore = dom.score.map(v => Math.min(100, Math.floor(v)));
+  text('timer', (dom.left/60|0) + ':' + String(Math.floor(dom.left%60)).padStart(2,'0'));
+  text('scoreA', 'Azul ' + lastScore[0]); text('scoreB', lastScore[1] + ' Vermelho');
+  domHud.innerHTML = dom.zones.filter(z => z.mesh.visible).map(z => '<span style="margin:0 8px;color:' + domColor(z.owner) + '">' + z.name + ' ' + Math.round(Math.abs(z.prog)*100) + '%</span>').join('');
+}
+function domView(now) { domShow(); if (now > bannerUntil) $('banner').style.display = 'none'; }
 function domTick(now) {
+  if (dom.net && !dom.zones.length) dom.zones = domPoints().map(domZone);
   const dt = Math.min(.25, (now - dom.last)/1000); dom.last = now; dom.left = Math.max(0, dom.left - dt);
   if (dom.kind === 'elim') return elimTick(now);
-  dom.active = Math.floor((300 - dom.left)/60) % (dom.zones.length || 1);
+  dom.active = Math.floor((dom.len - dom.left)/60) % (dom.zones.length || 1);
   const people = actors.filter(a => a.alive).map(a => [a.team, a.pos]);
   if (me.alive) people.push([me.team, rig.position]);
+  peers.forEach(p => { if (p.alive) people.push([p.team, p.pos]); });
   dom.zones.forEach((z, i) => {
     z.mesh.visible = dom.kind === 'dom' || i === dom.active;
     if (!z.mesh.visible) { z.owner = -1; z.prog = 0; return; }
@@ -2625,6 +2649,7 @@ function domTick(now) {
   text('timer', (dom.left/60|0) + ':' + String(Math.floor(dom.left%60)).padStart(2,'0'));
   text('scoreA', 'Azul ' + lastScore[0]); text('scoreB', lastScore[1] + ' Vermelho');
   domHud.innerHTML = dom.zones.filter(z => z.mesh.visible).map(z => '<span style="margin:0 8px;color:' + domColor(z.owner) + '">' + z.name + ' ' + Math.round(Math.abs(z.prog)*100) + '%</span>').join('');
+  if (dom.net && now - dom.sent > 300) { dom.sent = now; dom.net.emit('dom', { s:dom.score, l:dom.left, z:dom.zones.map(z => [z.pos.x, z.pos.z, z.owner, z.prog, z.mesh.visible]) }); }
   if (Math.max(...lastScore) >= 100 || !dom.left) domEnd(...lastScore, now);
   if (now > bannerUntil) $('banner').style.display = 'none';
 }
@@ -2633,15 +2658,15 @@ function domTick(now) {
   const box = document.createElement('div');
   box.style.cssText = 'display:none;position:fixed;inset:0;z-index:45;overflow:auto;background:linear-gradient(#0a1c46 50%,#3a0a14);color:#fff;font:14px system-ui;padding:14px;text-align:center';
   document.body.appendChild(box);
-  let meta = null, code = '', host = false, slot = 0, set = { map:'0', mode:'4' }, chat = [], timer = 0;
+  let meta = null, code = '', host = false, slot = 0, set = { name:'Minha sala', map:'0', mode:'4', kind:'tdm', kills:30, secs:300 }, chat = [], timer = 0;
   const el2 = (tag, txt, to, f) => { const e = document.createElement(tag); e.textContent = txt; e.style.margin = '3px'; if (tag === 'button') e.style.padding = '9px 14px'; if (f) e.onclick = f; to.appendChild(e); return e; };
   const all = () => meta ? meta.peers().filter(p => p.presence.id) : [];
   const boss = () => all().find(p => p.presence.host);
-  function leave(msg) { clearInterval(timer); meta?.leave().catch(() => {}); meta = null; chat = []; home(msg); }
+  function leave(msg) { clearInterval(timer); meta?.leave().catch(() => {}); meta = null; chat = []; custom = null; home(msg); }
   function home(msg) {
     box.replaceChildren(); el2('h2','Sala privada',box);
     const c = el2('input','',box), p = el2('input','',box);
-    c.placeholder = 'Código (para entrar)'; c.inputMode = 'numeric'; c.maxLength = 6; p.placeholder = 'Senha (mínimo 4)'; p.type = 'password';
+    c.placeholder = 'Código (para entrar)'; c.inputMode = 'numeric'; c.maxLength = 6; p.placeholder = 'Senha (opcional)'; p.type = 'password';
     el2('div','',box);
     el2('button','Criar sala',box,() => open(true, String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000), p.value));
     el2('button','Entrar',box,() => open(false, c.value.trim(), p.value));
@@ -2649,7 +2674,7 @@ function domTick(now) {
     el2('p', msg || '', box);
   }
   async function open(isHost, c, pass) {
-    if (!/^\d{6}$/.test(c) || pass.length < 4) return home('Use um código de 6 números e senha de 4 caracteres ou mais.');
+    if (!/^\d{6}$/.test(c)) return home('Use um código de 6 números.');
     try {
       const api = await roomApi; if (!api) throw 0;
       meta = await api.join(await roomName(c, pass, 'sala')); code = c; host = isHost; box.dataset.pass = pass;
@@ -2660,6 +2685,8 @@ function domTick(now) {
       if (others.length >= set.mode*2) return leave('Sala cheia.');
       slot = others.filter(p => p.presence.team === 0).length > others.filter(p => p.presence.team === 1).length ? 1 : 0;
       const fromBoss = m => boss() && m.peer === boss().peer;
+      meta.on('dom', m => { if (fromBoss(m)) domState(m.data); });
+      meta.on('domend', m => { if (fromBoss(m) && inGame && dom.on) { endMatch(m.data.a, m.data.b, performance.now()); } });
       meta.on('go', m => { if (fromBoss(m)) start(m.data); });
       meta.on('kick', m => { if (fromBoss(m) && m.data.id === pid) leave('Você foi removido da sala.'); });
       meta.on('close', m => { if (fromBoss(m)) leave('O criador fechou a sala.'); });
@@ -2673,11 +2700,23 @@ function domTick(now) {
     if (!meta) return;
     const typed = box.querySelector('#salaMsg')?.value || '';
     box.replaceChildren(); el2('h2','Sala ' + code, box);
+    el2('button','Copiar código',box,() => navigator.clipboard?.writeText(code).then(() => feed('Código copiado')));
     if (host) {
-      const map = el2('select','',box), mode = el2('select','',box);
-      MAP_NAMES.forEach((n,i) => map.add(new Option(n, i))); [['1','1v1'],['2','2v2'],['4','4v4']].forEach(([v,n]) => mode.add(new Option(n, v)));
-      map.value = set.map; mode.value = set.mode;
-      map.onchange = mode.onchange = () => { set = { map:map.value, mode:mode.value }; tell(); refreshList(); };
+      const upd = o => { Object.assign(set, o); tell(); draw(); };
+      const name = el2('input','',box); name.value = set.name; name.maxLength = 24; name.onchange = () => upd({ name:name.value });
+      el2('br','',box);
+      const pick = (key, opts) => { const x = el2('select','',box); opts.forEach(([v,n]) => x.add(new Option(n, v))); x.value = set[key]; x.onchange = () => upd({ [key]:x.value }); };
+      pick('kind', [['tdm','Mata-mata em equipe'],['dom','Dominação'],['hot','Ponto Quente']]);
+      pick('mode', [1,2,4,5,6,8].map(n => [n, n + 'v' + n]));
+      if (set.kind === 'tdm') pick('kills', [10,15,30,40,50].map(n => [n, n + ' eliminações']));
+      pick('secs', [180,300,600].map(n => [n, n/60 + ' minutos']));
+      const maps = el2('div','',box), thumbs = document.querySelectorAll('.maps canvas');
+      MAP_NAMES.forEach((n,i) => {
+        const card = el2('button','',maps,() => upd({ map:String(i) }));
+        card.style.cssText = 'width:130px;margin:3px;padding:3px;background:#111a2b;color:#fff;border:3px solid ' + (String(i) === String(set.map) ? '#ffd21f' : '#223');
+        if (thumbs[i]) { const img = el2('img','',card); img.src = thumbs[i].toDataURL(); img.style.cssText = 'width:100%;display:block'; }
+        el2('div',n,card);
+      });
     }
     list = el2('div','',box);
     el2('button','Trocar de equipe',box,() => { if (all().filter(p => !p.isMe && p.presence.team === 1-slot).length < (boss()?.presence.set || set).mode) { slot = 1-slot; tell(); setTimeout(refreshList, 200); } });
@@ -2696,7 +2735,7 @@ function domTick(now) {
   function refreshList() {
     if (!meta || !list) return;
     const cur = boss()?.presence.set || set;
-    list.replaceChildren(); el2('b', MAP_NAMES[cur.map] + ' · ' + cur.mode + 'v' + cur.mode, list);
+    list.replaceChildren(); el2('b', cur.name + ' · ' + { tdm:'Mata-mata', dom:'Dominação', hot:'Ponto Quente' }[cur.kind] + ' · ' + MAP_NAMES[cur.map] + ' · ' + cur.mode + 'v' + cur.mode + ' · ' + cur.secs/60 + ' min', list);
     [0,1].forEach(t => {
       el2('h3', t ? 'Equipe Vermelha' : 'Equipe Azul', list).style.color = t ? '#ff6b75' : '#6bb4ff';
       const team = all().filter(p => p.presence.team === t);
@@ -2710,7 +2749,9 @@ function domTick(now) {
   function start(cfgRoom) {
     if (inGame) return;
     picks.map = String(cfgRoom.map); picks.mode = String(cfgRoom.mode); picks.team = String(slot); ranked = false;
-    $('room').value = code; $('pass').value = box.dataset.pass; box.style.display = 'none';
+    custom = { kills:+cfgRoom.kills, secs:+cfgRoom.secs };
+    if (cfgRoom.kind !== 'tdm') domOnline(cfgRoom.kind, meta, host, +cfgRoom.secs); else domStop();
+    $('room').value = code; $('pass').value = box.dataset.pass || 'sala-' + code; box.style.display = 'none';
     $('pOnline').style.display = 'block'; $('online').click(); setTimeout(tell, 2000);
   }
   $('quit').addEventListener('click', () => { if (meta) setTimeout(() => { box.style.display = 'block'; tell(); draw(); }, 300); });
@@ -2765,8 +2806,9 @@ function endMatch(a, b, now) {
 }
 function nextMatch(a, b, now) { sub++; round = slot*100 + sub; endMatch(a, b, now); presence(); }
 function rounds(now) {
-  if (dom.on) return domTick(now);
-  const t = Date.now()/1000|0, left = ROUND - t%ROUND;
+  if (dom.on) return dom.net && !dom.host ? domView(now) : domTick(now);
+  const R = (!matched && online && custom?.secs) || ROUND;
+  const t = Date.now()/1000|0, left = R - t%R;
   text('timer', training() ? '∞' : (left/60|0) + ':' + String(left%60).padStart(2,'0'));
   if (matched) {
     const g = matched, left = g.end ? Math.max(0, Math.ceil((g.end - now)/1000)) : ROUND;
@@ -2780,14 +2822,14 @@ function rounds(now) {
     }
     return;
   }
-  if (slot && t/ROUND|0) { if (slot !== (t/ROUND|0)) { if (!training()) endMatch(...lastScore, now); sub = 0; } }
-  slot = t/ROUND|0; round = slot*100 + sub;
+  if (slot && t/R|0) { if (slot !== (t/R|0)) { if (!training()) endMatch(...lastScore, now); sub = 0; } }
+  slot = t/R|0; round = slot*100 + sub;
   lastScore = teamScores();
   if (ranked) {
     const n = [0,0]; n[me.team]++; peers.forEach(p => n[p.team]++);
     if (n[0] !== n[1] || !peers.size) fair = false; else if (!lastScore[0] && !lastScore[1]) fair = true;
   }
-  if (!training() && Math.max(...lastScore) >= GOALS[picks.mode]) { send('end', { rd:round, a:lastScore[0], b:lastScore[1] }); nextMatch(...lastScore, now); }
+  if (!training() && Math.max(...lastScore) >= ((online && custom?.kills) || GOALS[picks.mode])) { send('end', { rd:round, a:lastScore[0], b:lastScore[1] }); nextMatch(...lastScore, now); }
   text('scoreA', 'Azul ' + lastScore[0]); text('scoreB', lastScore[1] + ' Vermelho');
   if (now > bannerUntil) $('banner').style.display = 'none';
 }
@@ -2891,7 +2933,7 @@ loop();
 const el=(h)=>{const t=document.createElement('template');t.innerHTML=h;return t.content.firstChild};
 const lb=$('lobby'), head=lb.querySelector('header');
 head.querySelector('h1').innerHTML='ARENA<span>STRIKE ⌖</span>';
-[['👥',()=>$('pOnline').style.display='block'],['⚙️',()=>$('cfg').click()]].forEach(([i,f])=>{const b=el('<button>'+i+'</button>');b.onclick=f;head.appendChild(b)});
+[['⚙️',()=>$('cfg').click()]].forEach(([i,f])=>{const b=el('<button>'+i+'</button>');b.onclick=f;head.appendChild(b)});
 const play=el('<div class="panel" id="pPlay"><div class="box"><button class="go small">Voltar</button></div></div>');
 const box=play.firstChild, back=box.firstChild;
 box.prepend(lb.querySelector('.right'),lb.querySelector('.left'));back.onclick=()=>play.style.display='none';
@@ -2907,7 +2949,7 @@ lb.append(side,card,play);
   const close=()=>hub.style.display='none';
   const PAGES={
     main:['Jogar',[['🌐','Jogar online','Partidas com outros jogadores',()=>showModes('online')],['🏆','Jogar ranqueada','Dispute patentes',()=>showModes('ranked')],['🎯','Treinamento','Pratique com bots',()=>showModes('train')]]],
-    online:['Jogar online',[['🔒','Sala privada','Crie ou entre com senha',()=>{close();window.openPriv()}],['⚔️','Mata-mata em equipe','Elimine a equipe adversária. Jogar agora',()=>{close();$('quick').click()}],['👥','Amigos online','Ver e convidar para jogar junto',()=>{close();const b=document.querySelector('[data-p=pFr]');b?b.click():$('pFr').style.display='block'}]]],
+    online:['Jogar online',[['➕','Criar sala','Crie ou entre em uma sala com senha',()=>{close();window.openPriv()}],['⚔️','Mata-mata em equipe','Elimine a equipe adversária. Jogar agora',()=>{close();$('quick').click()}],['👥','Amigos online','Ver e convidar para jogar junto',()=>{close();const b=document.querySelector('[data-p=pFr]');b?b.click():$('pFr').style.display='block'}]]],
     ranked:['Ranqueada',[['🚩','Dominação','Capture A, B e C. Contra bots',()=>{close();window.domStart('dom')}],['🔥','Ponto Quente','O objetivo muda de lugar. Contra bots',()=>{close();window.domStart('hot')}],['💀','Eliminação','Uma vida por rodada. Contra bots',()=>{close();window.domStart('elim')}],['🏆','Mata-mata ranqueado','Vale pontos de patente. Jogar',()=>{close();$('rankBtn').click()}]]],
     train:['Treinamento',[['🎯','Treino com bots','Não conta na ranqueada. Jogar',()=>{close();$('train').click()}]]]
   };
