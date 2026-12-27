@@ -1889,8 +1889,8 @@ document.querySelector('[data-k=mode]').addEventListener('click', e => {
 // ---------- ranked ----------
 const TIERS = [['Bronze','#c07a42'],['Prata','#cbd5e0'],['Ouro','#f5bd30'],['Platina','#72dcc8'],['Diamante','#62c4ff'],['Lendário','#ff4a5c']];
 let rank = { pts:0, season:'', hist:[], past:[] };
-try { Object.assign(rank, JSON.parse(localStorage.getItem('arena_rank'))); } catch(e) {}
-const saveRank = () => { try { localStorage.setItem('arena_rank', JSON.stringify(rank)); } catch(e) {} };
+try { Object.assign(rank, JSON.parse(localStorage.getItem('arena_rank2'))); } catch(e) {}
+const saveRank = () => { try { localStorage.setItem('arena_rank2', JSON.stringify(rank)); } catch(e) {} };
 const tierOf = p => Math.min(5, p/300|0);
 const rankName = p => TIERS[tierOf(p)][0] + (p < 1500 ? ' ' + 'I'.repeat((p%300/100|0)+1) : '');
 function emblem(t, w=90) {
