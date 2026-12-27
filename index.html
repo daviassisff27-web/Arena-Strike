@@ -2092,6 +2092,26 @@ document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e
 }));
 $('nick').value = 'Jogador' + (100 + Math.random()*900 | 0);
 const roomApi = NET.ready;
+// estatísticas guardadas na conta: baixa ao entrar e envia quando mudam
+NET.ready.then(async net => {
+  if (!net) return;
+  const token = localStorage.getItem('arena_token'), owner = String(token).split('.')[0], keys = ['k','d','m','w','l','best','hits','shots'];
+  const head = { Authorization:'Bearer ' + token };
+  let sent = '';
+  try {
+    const r = await fetch('/api/stats', { headers:head }); if (!r.ok) return;
+    const saved = await r.json(), last = localStorage.getItem('arena_stats_owner');
+    keys.forEach(k => career[k] = last && last !== owner ? saved[k] || 0 : Math.max(career[k] || 0, saved[k] || 0));
+    localStorage.setItem('arena_stats_owner', owner); save(); showStats();
+  } catch(e) { return; }
+  const push = async () => {
+    const body = JSON.stringify(Object.fromEntries(keys.map(k => [k, career[k] || 0])));
+    if (body === sent) return;
+    try { if ((await fetch('/api/stats', { method:'POST', headers:head, body, keepalive:true })).ok) sent = body; } catch(e) {}
+  };
+  push(); setInterval(push, 15000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) push(); });
+});
 NET.onRank = (pts, delta, won) => {
   const before = rank.pts, d = new Date(); rank.pts = pts; rank.season = d.getFullYear() + ' T' + ((d.getMonth()/3|0)+1);
   if (delta !== undefined) { rank.hist.unshift({ won, d:delta }); rank.hist.length = Math.min(10, rank.hist.length); feed(`Ranqueada: ${delta >= 0 ? '+' : ''}${delta} pontos`);
