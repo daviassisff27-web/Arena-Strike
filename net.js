@@ -64,6 +64,8 @@ const NET=window.NET={
   botResult:(a,b,tm,k,d)=>send({t:'botresult',a,b,tm,k,d}),
   voice(team){[...pcs.keys()].filter(p=>!team.includes(p)).forEach(drop);
     team.filter(p=>!pcs.has(p)&&id<p).forEach(async p=>{const {pc}=peer(p),t=pc.addTransceiver('audio',{direction:'sendrecv'});await t.sender.replaceTrack(track);await pc.setLocalDescription();send({t:'rtc',to:p,d:{s:pc.localDescription}})})},
+  power:(k,on)=>send({t:'power',k,on}),
+  bring:peer=>send({t:'bring',peer}),
   mic(t){track=t;pcs.forEach(e=>e.pc.getTransceivers()[0]?.sender.replaceTrack(t))}
 };
 function connect(token){
@@ -79,6 +81,9 @@ function connect(token){
     if(m.t==='rtc')rtc(m.from,m.d).catch(console.warn);
     if(m.t==='kick')why=m.why;
     if(m.t==='closed'){alert('A sala foi encerrada pela administração.');location.reload()}
+    if(m.t==='pw')NET.onPower?.(m.pw);
+    if(m.t==='tp')NET.onTp?.(m.x,m.z);
+    if(m.t==='mute')drop(m.peer);
     if(m.t==='ann')alert('📢 '+m.text);
     if(!R)return;
     if(m.t==='joined'){m.list.forEach(x=>R.others.set(x.peer,x.presence));R.ok(R.api)}
