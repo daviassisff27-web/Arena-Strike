@@ -156,6 +156,12 @@ header h1{order:-1;display:block!important;font-size:19px;line-height:.85;width:
 .fr{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid #2b3566;font-size:13px}.fr span{flex:1}.fr i{width:10px;height:10px;border-radius:50%;background:#777}.fr i.on{background:#3ddc5c}
 .fr button,#inv button{border:0;border-radius:6px;padding:7px 9px;background:#ffd21f;color:#111;font-weight:800}
 #inv{position:fixed;top:60px;right:8px;z-index:75;display:none;background:#0b1026;border:2px solid #ffd21f;border-radius:8px;padding:10px;animation:chIn .35s}
+
+#chDots button{opacity:1}#chDots button.lk{filter:grayscale(1);opacity:.45}#chDots button.lk::after{content:' 🔒'}
+#card #go{display:none}
+#mini{left:auto;right:10px;pointer-events:auto;z-index:5}
+#mini.big{left:50%;right:auto;top:50%;width:min(80vh,80vw);height:min(80vh,80vw);transform:translate(-50%,-50%);border-radius:12px;z-index:50}
+.wp{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #2b3566}.wp span{flex:1}.wp button{padding:7px 10px;border:0;border-radius:6px;font-weight:800;background:#ffd21f;color:#111}.wp button.on{background:#c33;color:#fff}
 </style>
 </head>
 <body>
@@ -208,7 +214,7 @@ header h1{order:-1;display:block!important;font-size:19px;line-height:.85;width:
 <div id="mm"><h2 id="mmTitle"></h2><i></i><p id="mmInfo"></p><button id="mmCancel">CANCELAR BUSCA</button></div>
 <div id="hurt"></div><div id="banner"></div>
 <div class="over" id="dead"><h2>VOCÊ MORREU</h2><p id="deadBy"></p><p>Voltando em instantes...</p></div>
-<div class="over" id="menu"><div class="cf"><nav><h3>Configurações</h3><button data-tab="a" class="on">🔊 Áudio</button><button data-tab="g">🖥 Gráficos</button><button data-tab="c">🎮 Controles</button><button data-tab="u">👤 Conta</button><button id="resume">‹ Voltar</button><button id="quit">Sair da partida</button></nav><main><section data-sec="a"><div class="r1"><label>Volume geral <span></span></label><input type="range" data-s="vm" min="0" max="1" step="0.05"></div><div class="r1"><label>Efeitos sonoros <span></span></label><input type="range" data-s="ve" min="0" max="1" step="0.05"></div></section><section data-sec="g" hidden><div class="r1"><label>Qualidade gráfica</label><div class="seg" data-c="q"><button data-v="1">Baixa</button><button data-v="2">Média</button><button data-v="3">Alta</button></div></div><div class="r1"><label>FPS</label><div class="seg" data-c="fps"><button data-v="30">30</button><button data-v="60">60</button><button data-v="90">90</button></div></div></section><section data-sec="c" hidden><div class="r1"><label>Sensibilidade da câmera <span id="sensV"></span></label><input id="sens" type="range" min="0.4" max="2.5" step="0.05"></div><div class="r1"><label>Sensibilidade da mira <span></span></label><input type="range" data-s="ads" min="0.3" max="2" step="0.05"></div><div class="r1"><label>Inverter eixo vertical</label><div class="seg" data-c="inv"><button data-v="0">Desativado</button><button data-v="1">Ativado</button></div></div><button class="sm" id="editHud">Personalizar botões (HUD)</button></section><section data-sec="u" hidden><div class="r1"><label>Nome de usuário</label><b id="who"></b></div></section><small>✔ Salvo automaticamente neste aparelho</small></main></div></div>
+<div class="over" id="menu"><div class="cf"><nav><h3>Configurações</h3><button data-tab="a" class="on">🔊 Áudio</button><button data-tab="g">🖥 Gráficos</button><button data-tab="c">🎮 Controles</button><button data-tab="u">👤 Conta</button><button id="resume">‹ Voltar</button><button id="quit">Sair da partida</button></nav><main><section data-sec="a"><div class="r1"><label>Volume geral <span></span></label><input type="range" data-s="vm" min="0" max="1" step="0.05"></div><div class="r1"><label>Efeitos sonoros <span></span></label><input type="range" data-s="ve" min="0" max="1" step="0.05"></div></section><section data-sec="g" hidden><div class="r1"><label>Qualidade gráfica</label><div class="seg" data-c="q"><button data-v="0">Baixo</button><button data-v="2">Médio</button><button data-v="3">Alto</button><button data-v="4">Ultra</button></div></div><div class="r1"><label>FPS</label><div class="seg" data-c="fps"><button data-v="30">30</button><button data-v="60">60</button><button data-v="90">90</button></div></div></section><section data-sec="c" hidden><div class="r1"><label>Sensibilidade da câmera <span id="sensV"></span></label><input id="sens" type="range" min="0.4" max="2.5" step="0.05"></div><div class="r1"><label>Sensibilidade da mira <span></span></label><input type="range" data-s="ads" min="0.3" max="2" step="0.05"></div><div class="r1"><label>Inverter eixo vertical</label><div class="seg" data-c="inv"><button data-v="0">Desativado</button><button data-v="1">Ativado</button></div></div><button class="sm" id="editHud">Personalizar botões (HUD)</button></section><section data-sec="u" hidden><div class="r1"><label>Nome de usuário</label><b id="who"></b></div></section><small>✔ Salvo automaticamente neste aparelho</small></main></div></div>
 <div id="upRank"></div><div id="bar"><b id="selName" style="display:block;touch-action:none;padding:4px">☰ Arraste um controle</b><label>Tamanho</label><input id="hSize" type="range" min="0.6" max="1.8" step="0.05"><label>Opacidade</label><input id="hOp" type="range" min="0.2" max="1" step="0.05"><button id="h2">2º disparo</button><button id="hReset">Restaurar padrão</button><button id="hSave">Salvar HUD</button></div>
 <div class="over" id="rotate"><h2>Vire o celular</h2><p>O jogo foi feito para a tela deitada.</p></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -1490,11 +1496,11 @@ let miniAt = 0;
 function drawMini(now) {
   if (now - miniAt < 100) return;
   miniAt = now;
-  const cv = $('mini'), u = 11, C = 108;
-  if (cv.width !== C*2) cv.width = cv.height = C*2;
-  const g = cv.getContext('2d'); g.setTransform(2,0,0,2,0,0); g.clearRect(0,0,C,C);
+  const cv = $('mini'), big = cv.classList.contains('big'), C = 108, u = big ? C/Math.max(W,H) : 11, K = big ? 6 : 2;
+  if (cv.width !== C*K) cv.width = cv.height = C*K;
+  const g = cv.getContext('2d'); g.setTransform(K,0,0,K,0,0); g.clearRect(0,0,C,C);
   const px = x => (x/S + W/2)*u, pz = z => (z/S + H/2)*u;
-  g.save(); g.translate(C/2,C/2); g.rotate(yaw); g.translate(-px(rig.position.x), -pz(rig.position.z));
+  g.save(); g.translate(C/2,C/2); g.rotate(big ? 0 : yaw); g.translate(big ? -W*u/2 : -px(rig.position.x), big ? -H*u/2 : -pz(rig.position.z));
   MAP.forEach((row,r) => [...row].forEach((t,c) => {
     g.fillStyle = t === 'C' ? '#c9813a' : t === '#' ? '#4a8fe0' : '#27542a'; g.fillRect(c*u, r*u, u+.5, u+.5);
   }));
@@ -1503,8 +1509,9 @@ function drawMini(now) {
     g.fillStyle = a.team === me.team ? '#6fd3ff' : '#ff4a3c'; g.beginPath(); g.arc(px(a.pos.x), pz(a.pos.z), 4, 0, 7); g.fill();
   });
   g.restore();
-  g.fillStyle = 'rgba(255,255,255,.18)'; g.beginPath(); g.moveTo(54,54); g.arc(54,54,52,-2.25,-.89); g.fill();
-  g.fillStyle = '#ffd84a'; g.beginPath(); g.moveTo(54,46); g.lineTo(60,60); g.lineTo(48,60); g.fill();
+  g.save(); g.translate(big ? C/2 + px(rig.position.x) - W*u/2 : C/2, big ? C/2 + pz(rig.position.z) - H*u/2 : C/2); g.rotate(big ? -yaw : 0);
+  g.fillStyle = 'rgba(255,255,255,.2)'; g.beginPath(); g.moveTo(0,0); g.arc(0,0,big ? 18 : 52,-2.25,-.89); g.fill();
+  g.fillStyle = '#ffd84a'; g.beginPath(); g.moveTo(0,-6); g.lineTo(5,5); g.lineTo(-5,5); g.fill(); g.restore();
 }
 const tracers = [], tracerMat = new THREE.LineBasicMaterial({ color:0xfff3a0 });
 function tracer(a, b) {
@@ -1888,7 +1895,7 @@ press('fireBtn', () => { firing = true; me.fresh = true; $('fireBtn').classList.
 ['pointerup','pointercancel','lostpointercapture'].forEach(n => $('fireBtn').addEventListener(n, () => { firing = false; $('fireBtn').classList.remove('on'); }));
 press('aimBtn', () => setAim(!aiming));
 press('reloadBtn', reload);
-press('swapBtn', () => { if (!me.alive) return; me.gun = training() ? ARSENAL[(ARSENAL.indexOf(me.gun)+1) % ARSENAL.length] : me.gun === 'deagle' ? me.primary : 'deagle'; me.reloadAt = 0; ui(); });
+press('swapBtn', () => { if (!me.alive) return; const L = loadout(); me.gun = L[(L.indexOf(me.gun)+1) % L.length]; me.reloadAt = 0; ui(); });
 const setCrouch = on => { crouch = on; $('crouchBtn').classList.toggle('on', on); };
 press('crouchBtn', () => setCrouch(!crouch));
 press('runBtn', () => { run = !run; $('runBtn').classList.toggle('on', run); });
@@ -2269,7 +2276,7 @@ roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v12' :
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
   me.name = $('nick').value.trim().slice(0,14) || 'Jogador';
-  me.primary = me.gun = picks.gun; gfx = cfg.q >= 3 ? 'bonito' : 'leve';
+  me.primary = me.gun = loadout()[0]; gfx = cfg.q >= 3 ? 'bonito' : 'leve';
   me.team = picks.team === '1' ? 1 : 0; me.k = me.d = 0; botScore = [0,0]; round = 0; slot = sub = 0; warned = false;
   sharp = 1; slow = 0; loadMap(+picks.map); buildWorld(); resize();
   try { audio(); } catch(e) {}
@@ -2353,6 +2360,7 @@ function card() {
   $('chCard').classList.remove('in'); void $('chCard').offsetWidth; $('chCard').classList.add('in');
   pickState($('chPick'), 'ch', shown);
   [...$('chDots').children].forEach((d,i) => d.classList.toggle('sel', i === shown));
+  [...$('chDots').children].forEach((d,i) => d.classList.toggle('lk', !inv.ch.includes(i)));
 }
 function show(i) { shown = (i + CHARS.length) % CHARS.length; swapT = 1; cfg.view = 'hero'; previewSk = null; refresh(); card(); }
 CHARS.forEach((C,i) => { const d = document.createElement('button'); d.style.background = RARITY[C.rar]; d.setAttribute('aria-label', C.name); d.onclick = () => show(i); $('chDots').appendChild(d); });
@@ -2534,22 +2542,6 @@ function tpsRender(dt) {
   scene.add(tpsBody); renderer.clear(); renderer.render(scene, tpsCam); scene.remove(tpsBody);
   return true;
 }
-// ---------- qualidade gráfica em um toque ----------
-{
-  const first = document.querySelector('[data-c]');
-  if (first) {
-    const PRESETS = { Baixo:{ q:0, shadow:0, fx:0, dist:55 }, 'Médio':{ q:2, shadow:0, fx:1, dist:80 }, Alto:{ q:3, shadow:1, fx:1, dist:110 }, Ultra:{ q:4, shadow:1, fx:1, dist:130 } };
-    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0';
-    row.append('Gráficos: ');
-    const mark = () => row.querySelectorAll('button').forEach(b => b.style.outline = b.textContent === cfg.gp ? '3px solid #148cff' : 'none');
-    Object.entries(PRESETS).forEach(([name, p]) => {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.style.cssText = 'padding:8px 12px;font-weight:800';
-      b.onclick = () => { Object.assign(cfg, p, { gp:name }); keep(); refresh(); resize(); mark(); };
-      row.appendChild(b);
-    });
-    first.parentNode.parentNode.insertBefore(row, first.parentNode); mark();
-  }
-}
 // ---------- Dominação (contra bots) ----------
 var solo = null, custom = null, dom = { net:null, host:false, len:300, sent:0, on:false, kind:'dom', wins:[0,0], active:0, score:[0,0], zones:[], left:300, last:0, oldMode:'4' };
 const domHud = document.createElement('div');
@@ -2681,7 +2673,7 @@ function domTick(now) {
   function home(msg) {
     box.replaceChildren(); el2('h2','Sala privada',box);
     const c = el2('input','',box), p = el2('input','',box);
-    c.placeholder = 'Código (para entrar)'; c.inputMode = 'numeric'; c.maxLength = 6; p.placeholder = 'Senha (opcional)'; p.type = 'password';
+    c.placeholder = 'Código (para entrar)'; c.inputMode = 'numeric'; c.maxLength = 6; p.placeholder = 'Senha (mínimo 4)'; p.type = 'password';
     el2('div','',box);
     el2('button','Criar sala',box,() => open(true, String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000), p.value));
     el2('button','Entrar',box,() => open(false, c.value.trim(), p.value));
@@ -2690,6 +2682,7 @@ function domTick(now) {
   }
   async function open(isHost, c, pass) {
     if (!/^\d{6}$/.test(c)) return home('Use um código de 6 números.');
+    if (pass.length < 4) return home('A senha precisa de pelo menos 4 caracteres.');
     try {
       const api = await roomApi; if (!api) throw 0;
       meta = await api.join(await roomName(c, pass, 'sala')); code = c; host = isHost; box.dataset.pass = pass;
@@ -2788,7 +2781,7 @@ function domTick(now) {
     picks.map = String(cfgRoom.map); picks.mode = String(cfgRoom.mode); picks.team = String(slot); ranked = false;
     custom = { kills:+cfgRoom.kills, secs:+cfgRoom.secs };
     if (cfgRoom.kind !== 'tdm') domOnline(cfgRoom.kind, meta, host, +cfgRoom.secs); else domStop();
-    $('room').value = code; $('pass').value = (box.dataset.pass || '').length >= 4 ? box.dataset.pass : 'sala-' + code + (box.dataset.pass || ''); box.style.display = 'none';
+    $('room').value = code; $('pass').value = box.dataset.pass; box.style.display = 'none';
     $('pOnline').style.display = 'block'; $('online').click(); setTimeout(tell, 2000);
   }
   $('quit').addEventListener('click', () => { if (meta) setTimeout(() => { box.style.display = 'block'; tell(); draw(); }, 300); });
@@ -3037,7 +3030,7 @@ $('boxOpen').addEventListener('click',()=>{const now=loadInv();for(const [k,list
 // ---------- tela de configurações ----------
 {
 const m=$('menu');
-const clean=()=>{cfg.q=clamp(+cfg.q,1,3);cfg.shadow=cfg.fx=cfg.q>1?1:0;cfg.dist=110;cfg.vs=cfg.ve;cfg.vp=cfg.ve*.6;cfg.inv=+cfg.inv||0;keep()};
+const clean=()=>{let q=clamp(+cfg.q,0,4);if(q===1)q=2;cfg.q=q;cfg.shadow=q>2?1:0;cfg.fx=q?1:0;cfg.dist={0:55,2:80,3:110,4:130}[q];cfg.vs=cfg.ve;cfg.vp=cfg.ve*.6;cfg.inv=+cfg.inv||0;keep()};
 const show=()=>{refresh();m.querySelectorAll('[data-s]').forEach(i=>i.previousElementSibling.firstElementChild.textContent=Math.round(i.value*100)+'%');$('who').textContent=$('nick').value||'Jogador'};
 m.addEventListener('input',()=>{clean();show()});
 m.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
@@ -3168,6 +3161,23 @@ function tick(){
  send();if($('pFr').style.display==='block'&&document.activeElement!==$('fq'))draw();
 }
 roomApi.then(async api=>{if(!api)return;try{net=await api.join('arena-amigos');send();setInterval(tick,2000)}catch(e){}});
+}
+
+// ---------- equipamento de armas ----------
+function loadout(){const L=String(cfg.load||'scar,deagle').split(',').filter(k=>ARSENAL.includes(k));return L.length?L:['scar']}
+{
+const list=document.createElement('div');$('tabSk').prepend(list);
+const draw=()=>{const L=loadout();list.innerHTML='<label>Equipamento (a primeira é a principal)</label>';
+ ARSENAL.forEach(k=>{const on=L.includes(k),d=document.createElement('div');d.className='wp';
+  const t=document.createElement('span');t.textContent=GUNS[k].name+(on?(L[0]===k?' · PRINCIPAL':' · EQUIPADA'):'');
+  const b=document.createElement('button');b.textContent=on?'DESEQUIPAR':'EQUIPAR';if(on)b.className='on';b.disabled=on&&L.length===1;
+  b.onclick=()=>{cfg.load=(on?L.filter(x=>x!==k):[...L,k]).join(',');picks.gun=loadout()[0];keep();draw();document.querySelector('#chGun [data-g="'+(on?loadout()[0]:k)+'"]')?.click()};
+  d.append(t,b);list.appendChild(d)})};
+// escolher a arma principal no menu também a equipa
+document.querySelector('[data-k=gun]').addEventListener('click',e=>{const k=e.target.dataset.v;if(k){cfg.load=[k,...loadout().filter(x=>x!==k)].join(',');keep();draw()}});
+draw();
+// tocar no minimapa abre o mapa grande
+$('mini').addEventListener('pointerdown',e=>{e.stopPropagation();$('mini').classList.toggle('big');miniAt=0});
 }
 </script>
 </body>
