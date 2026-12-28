@@ -208,7 +208,7 @@ function settle(m){
     const perf=Math.max(-5,Math.min(10,rep.k-rep.d)),tier=Math.min(5,Math.max(0,u.pts-1000)/300|0),before=u.pts;
     // fácil no Bronze, mais difícil a cada patente: Bronze, Prata, Ouro, Platina, Diamante, Lendário
     const delta=won?[40,32,25,20,15,12][tier]+perf:Math.min(-5,-[10,15,20,22,25,25][tier]+perf);
-    u.pts=Math.max(0,u.pts+delta);won?u.w++:u.l++;u.games++;if(won)invOf(u).boxes++;
+    u.pts=Math.max(0,u.pts+delta);won?u.w++:u.l++;u.games++;if(won&&crypto.randomInt(100)<Number(E.BOX_CHANCE??10))invOf(u).boxes++;
     let g=won?70:40;const k=rep.k|0;if(k>0&&[...m.reports.values()].every(x=>x.k<=k))g+=30;g+=Math.floor(Math.min(k,50)/5)*10;
     if(won&&u.day!==today()){u.day=today();g+=50}
     const B=bossRec()?.bonus;if(B&&B.until>Date.now())g=Math.round(g*B.x);
@@ -439,8 +439,6 @@ PATCH.push(
   [`const GOALS = { 1:10, 2:15, 4:30,`, `const GOALS = { 1:4, 2:4, 4:4,`],
   [`kills:30, secs:300`, `kills:4, secs:300`],
   [`[10,15,30,40,50]`, `[4,10,15,30,40]`],
-  [`const own = ['scar','ump','deagle','doze'].includes(picks.gun), m = own ? buildGunModel(picks.gun, true) : gunModels[picks.gun].clone(), hands = [];`,
-   `const gk = showGun || picks.gun, own = ['scar','ump','deagle','doze'].includes(gk), m = own ? buildGunModel(gk, true) : gunModels[gk].clone(), hands = [];`],
   [`shopPics['s'+it.id+picks.gun]||=gunShot(it.id)`, `shopPics['s'+it.id+(showGun||picks.gun)]||=gunShot(it.id)`],
   [`const isAura=cat==='au'||cat==='bm',pic=`, `if(cat==='sk'&&!box.querySelector('.gunbar')){const bar=document.createElement('div');bar.className='gunbar';bar.style.cssText='display:flex;gap:4px;flex-wrap:wrap;width:100%;grid-column:1/-1';
     for(const [k,n] of [['scar','SCAR'],['ump','UMP'],['deagle','Desert'],['doze','Doze'],['awm','AWM']]){const g=document.createElement('button');g.textContent=n;g.style.cssText='flex:1;padding:8px 4px;font-weight:800;color:#fff;background:#111a2b;border:2px solid '+((showGun||picks.gun)===k?'#ffd21f':'#2a3f6b');g.onclick=()=>{showGun=k;cfg.view='hero';refresh();draw()};bar.appendChild(g)}box.appendChild(bar)}
