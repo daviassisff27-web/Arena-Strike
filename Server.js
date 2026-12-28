@@ -1,10 +1,25 @@
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
-const E=process.env, SECRET=E.SECRET||crypto.randomBytes(32).toString('hex');
+const E=process.env;
+// chave fixa do login: a sessão continua valendo depois que o Render reinicia
+const SECRET=E.SECRET||(E.UPSTASH_REDIS_REST_TOKEN?crypto.createHash('sha256').update('sessao:'+E.UPSTASH_REDIS_REST_TOKEN).digest('hex'):crypto.randomBytes(32).toString('hex'));
 const ICE=E.ICE_SERVERS?JSON.parse(E.ICE_SERVERS):[{urls:'stun:stun.l.google.com:19302'}];
 let db={};
-async function redis(cmd){const r=await fetch(E.UPSTASH_REDIS_REST_URL,{method:'POST',headers:{Authorization:'Bearer '+E.UPSTASH_REDIS_REST_TOKEN},body:JSON.stringify(cmd)});if(!r.ok)throw Error('redis '+r.status);return (await r.json()).result}
+async function redis(cmd){
+  for(let i=1;;i++)try{
+    const r=await fetch(E.UPSTASH_REDIS_REST_URL,{method:'POST',headers:{Authorization:'Bearer '+E.UPSTASH_REDIS_REST_TOKEN},body:JSON.stringify(cmd),signal:AbortSignal.timeout(8000)});
+    if(!r.ok)throw Error('redis '+r.status);return (await r.json()).result
+  }catch(e){if(i>=3)throw e;await new Promise(f=>setTimeout(f,400*i))}
+}
 const useRedis=!!E.UPSTASH_REDIS_REST_URL;
-const save=()=>useRedis?redis(['SET','arena_db',JSON.stringify(db)]).catch(console.error):fs.writeFileSync('db.json',JSON.stringify(db));
+if(E.RENDER&&!useRedis)console.error('ATENÇÃO: sem Upstash configurado, os dados somem quando o Render reinicia.');
+// uma gravação por vez, sempre com os dados mais novos; se falhar, tenta de novo
+let dirty=false,saving=null;
+function save(){
+  if(!useRedis){fs.writeFileSync('db.json',JSON.stringify(db));return Promise.resolve()}
+  dirty=true;
+  return saving||=(async()=>{try{while(dirty){dirty=false;await redis(['SET','arena_db',JSON.stringify(db)])}}
+    catch(e){dirty=true;console.error('NÃO SALVOU:',e.message);setTimeout(save,3000)}finally{saving=null}})();
+}
 const season=()=>{const d=new Date();return d.getUTCFullYear()+' T'+(Math.floor(d.getUTCMonth()/3)+1)};
 function user(n){const u=db[n];if(u&&u.season!==season()){u.pts=Math.floor(1000+(u.pts-1000)*.6);u.season=season()}return u}
 const mac=v=>crypto.createHmac('sha256',SECRET).update(v).digest('hex');
@@ -12,9 +27,9 @@ const sign=n=>{const v=n+'.'+(Date.now()+30*864e5);return v+'.'+mac(v)};
 const who=t=>{const [n,exp,h]=String(t).split('.'),good=Buffer.from(mac(n+'.'+exp));return h&&Buffer.byteLength(h)===good.length&&crypto.timingSafeEqual(Buffer.from(h),good)&&Number(exp)>Date.now()&&Object.hasOwn(db,n)&&!isBanned(db[n])?n:null};
 const isBanned=u=>!!u.banned&&(!u.banUntil||u.banUntil>Date.now());
 const PERMS=['ban','kick','gold','give','announce','rooms','bonus','config','mute','tp','role'];
-const RANK={owner:5,sub:4,admin:3,mod:2,vip:0,inf:0},BADGE={owner:'👑',sub:'💎',admin:'🛡️',mod:'🔨',vip:'⭐',inf:'🎮'};
-const DEF={sub:PERMS,admin:['ban','kick','mute','tp','rooms'],mod:['ban','kick','mute'],vip:[],inf:[]};
-const rolePerms=r=>r==='owner'?PERMS:bossRec()?.roles?.[r]||DEF[r]||[];
+const RANK={owner:6,dono:5,sub:4,admin:3,mod:2,vip:0,inf:0},BADGE={owner:'👑',dono:'🎖️',sub:'💎',admin:'🛡️',mod:'🔨',vip:'⭐',inf:'🎮'};
+const DEF={dono:PERMS,sub:PERMS,admin:['ban','kick','mute','tp','rooms'],mod:['ban','kick','mute'],vip:[],inf:[]};
+const rolePerms=r=>r==='owner'||r==='dono'?PERMS:bossRec()?.roles?.[r]||DEF[r]||[];
 const muted=n=>(db[n]?.mutedUntil||0)>Date.now();
 const POW=['inv','speed','jump','god','regen','vision','ammo','reload','esp'];
 const cfg=()=>bossRec()?.cfg||{shop:{},guns:{},maps:{},modes:{}};
@@ -23,6 +38,31 @@ function kick(n,why){const c=clients.get(n);if(!c)return;send(c,{t:'kick',why});
 const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');
 const tries=new Map();setInterval(()=>tries.clear(),60000).unref();
 const TYPES={html:'text/html; charset=utf-8',js:'text/javascript',json:'application/json',png:'image/png'};
+// ---- caixas e inventário (o sorteio é só aqui no servidor) ----
+const RAR={"ch": ["Comum", "Rara", "Incomum", "Épica", "Lendária", "Mítica", "Suprema"], "sk": ["Comum", "Lendária", "Épica", "Rara", "Comum", "Incomum", "Rara", "Mítica"]};
+const ODDS={Comum:39.5,Incomum:25,Rara:18,'Épica':11,'Lendária':5,'Mítica':1,Suprema:0.5};
+function invOf(u){
+  u.inv||={boxes:0,ch:[0],sk:[0]};
+  // itens comprados na loja ou dados pelo dono também contam
+  for(const k of u.items||[]){const [t,i]=k.split(':');if((t==='ch'||t==='sk')&&!u.inv[t].includes(+i))u.inv[t].push(+i)}
+  return u.inv;
+}
+const invView=u=>{const v=invOf(u);return {boxes:v.boxes,ch:v.ch,sk:v.sk,migrated:!!v.migrated}};
+function openBox(u){
+  const inv=invOf(u),left=['ch','sk'].flatMap(type=>RAR[type].map((rar,id)=>({type,id,rar}))).filter(x=>!inv[x.type].includes(x.id));
+  if(inv.boxes<1||!left.length)return null;
+  const open=Object.keys(ODDS).filter(r=>left.some(x=>x.rar===r));
+  let n=crypto.randomInt(open.reduce((a,r)=>a+ODDS[r]*10,0));
+  const rar=open.find(r=>(n-=ODDS[r]*10)<0),pool=left.filter(x=>x.rar===rar),item=pool[crypto.randomInt(pool.length)];
+  inv.boxes--;inv[item.type].push(item.id);return {type:item.type,id:item.id};
+}
+// uma única vez por conta antiga: leva para a conta o que estava salvo no celular
+function migrate(u,d){
+  const inv=invOf(u);if(inv.migrated)return;
+  for(const t of ['ch','sk'])if(Array.isArray(d[t]))for(const i of d[t])if(Number.isInteger(i)&&i>=0&&i<RAR[t].length&&!inv[t].includes(i))inv[t].push(i);
+  inv.boxes+=Math.max(0,Math.min(20,d.boxes|0));inv.migrated=true;
+}
+
 // ---- Ouro, loja e painel do dono ----
 const PRICE={"ch:0": 500, "ch:1": 1000, "ch:2": 800, "ch:3": 2500, "ch:4": 5000, "ch:5": 10000, "ch:6": 20000, "ch:7": 500, "ch:8": 5000, "ch:9": 2500, "ch:10": 1000, "ch:11": 500, "ch:12": 800, "ch:13": 1000, "ch:14": 10000, "sk:0": 500, "sk:1": 5000, "sk:2": 2500, "sk:3": 1000, "sk:4": 500, "sk:5": 800, "sk:6": 1000, "sk:7": 10000, "au:fogo": 1500, "au:gelo": 1500, "au:azul": 1500, "au:fumaca": 1500, "au:brilho": 1500, "au:raio": 5000, "au:sombra": 5000, "au:rubra": 5000, "au:ouro": 5000, "au:cosmo": 10000, "au:fenix": 20000, "au:vazio": 24000}, EXCL=['au:fenix','au:vazio'];
 const today=()=>new Date(Date.now()-3*36e5).toISOString().slice(0,10); // dia no horário de Brasília
@@ -39,7 +79,7 @@ async function shopApi(q,url,me,out){
     if(!Object.hasOwn(PRICE,k)||(EXCL.includes(k)&&!sale))return out(400,{error:'Item indisponível.'});
     const s=cfg().shop[k]||{};if(s.off)return out(400,{error:'Item indisponível.'});
     const base=Math.round((s.p??PRICE[k])*(1-(s.promo||0)/100)),cost=sale?Math.round(base*.7):base;
-    if((u.items||[]).includes(k))return out(409,{error:'Você já tem esse item.'});
+    if((u.items||[]).includes(k)||(/^(ch|sk):/.test(k)&&invOf(u)[k.slice(0,2)].includes(+k.slice(3))))return out(409,{error:'Você já tem esse item.'});
     if((u.gold||0)<cost)return out(400,{error:'Ouro insuficiente.'});
     coin(u,-cost,k);(u.items||=[]).push(k);await save();return out(200,mine())}
   if(!role)return out(403,{error:'Sem permissão.'});
@@ -52,7 +92,7 @@ async function shopApi(q,url,me,out){
     if(a==='perms'||a==='rank'?!own:!can({unban:'ban',unmute:'mute',reward:'bonus'}[a]||a))return deny();
     if(a==='announce')clients.forEach(c=>send(c,{t:'ann',text:String(d.v).slice(0,120)}));
     else if(a==='bonus'){const x=Number(d.v),h=Number(d.h);if(!(x>=1&&x<=3&&h>0&&h<=168))return out(400,{error:'Bônus de 1 a 3, até 168 horas.'});boss.bonus={x,until:Date.now()+h*36e5}}
-    else if(a==='perms'){if(!Object.hasOwn(DEF,d.v))return out(400,{error:'Cargo inválido.'});(boss.roles||={})[d.v]=PERMS.filter(p=>(Array.isArray(d.perms)?d.perms:[]).includes(p))}
+    else if(a==='perms'){if(!Object.hasOwn(DEF,d.v)||d.v==='dono')return out(400,{error:'Cargo inválido.'});(boss.roles||={})[d.v]=PERMS.filter(p=>(Array.isArray(d.perms)?d.perms:[]).includes(p))}
     else if(a==='reward'){const v=Math.trunc(Number(d.v));if(!(v>0&&v<=10000))return out(400,{error:'Use de 1 a 10000.'});Object.keys(db).forEach(x=>coin(db[x],v,'evento'))}
     else if(a==='config'){const k=String(d.v),s=d.set||{},C=boss.cfg||={shop:{},guns:{},maps:{},modes:{}};
       const LIM={shop:{p:[0,1e6],promo:[0,90],off:[0,1]},guns:{damage:[1,200],rate:[40,3000],spread:[0,.2],up:[0,.1],off:[0,1]},maps:{off:[0,1]},modes:{off:[0,1]}};
@@ -66,18 +106,18 @@ async function shopApi(q,url,me,out){
     else{
       if(!['ban','unban','kick','gold','give','role','mute','unmute','rank'].includes(a))return out(400,{error:'Ação inválida.'});
       if(!n)return out(404,{error:'Jogador não encontrado.'});
-      const t=db[n],tr=roleOf(n);
-      if((tr==='owner'&&!(own&&['gold','give'].includes(a)))||(n!==me&&(RANK[tr]||0)>=RANK[role])||(n===me&&!own))return deny();
+      const t=db[n],tr=roleOf(n);delete boss._note;
+      if((tr==='owner'&&!(own&&['gold','give','rank'].includes(a)))||(n!==me&&(RANK[tr]||0)>=RANK[role])||(n===me&&!own))return deny();
       if(a==='gold'){const v=Math.trunc(Number(d.v));if(!v||Math.abs(v)>1e6)return out(400,{error:'Valor inválido.'});coin(t,v,'admin')}
       else if(a==='give'){if(!Object.hasOwn(PRICE,d.v))return out(400,{error:'Item inválido.'});t.items=[...new Set([...(t.items||[]),d.v])]}
-      else if(a==='role'){const nr=Object.hasOwn(DEF,d.v)?d.v:'';if(!own&&(RANK[nr]>=RANK[role]||rolePerms(nr).some(p=>!can(p))))return deny();t.role=nr}
+      else if(a==='role'){const nr=Object.hasOwn(DEF,d.v)?d.v:'';if(!own&&(nr==='dono'||tr==='dono'))return deny();if(!own&&(RANK[nr]>=RANK[role]||rolePerms(nr).some(p=>!can(p))))return deny();t.role=nr}
       else if(a==='mute'){const h=Math.max(.1,Math.min(720,Number(d.h)||1));t.mutedUntil=Date.now()+h*36e5;const c=clients.get(n);c?.rooms.forEach((_,r)=>cast(r,{t:'mute',peer:c.id},c))}
       else if(a==='unmute')t.mutedUntil=0
-      else if(a==='rank'){const v=Number(d.v);if(d.v===''||!Number.isInteger(v)||v<0||v>100000)return out(400,{error:'Pontos de 0 a 100000.'});t.pts=v;t.season=season();const c=clients.get(n);if(c)send(c,{t:'rank',pts:v})}
+      else if(a==='rank'){const v=Number(d.v);if(d.v===''||!Number.isInteger(v)||v<0||v>100000)return out(400,{error:'Pontos de 0 a 100000.'});boss._note=(t.pts??1000)+' → '+v+' pts';t.pts=v;t.season=season();const c=clients.get(n);if(c)send(c,{t:'rank',pts:v})}
       else if(a==='ban'){const h=Math.max(0,Math.min(87600,Number(d.h)||0));t.banned=true;t.banUntil=h?Date.now()+h*36e5:0;t.banReason=String(d.v||'').slice(0,100);kick(n,'Você foi banido. '+t.banReason)}
       else if(a==='unban'){t.banned=false;t.banUntil=0;t.banReason=''}
       else kick(n,'Você foi expulso. '+String(d.v||'').slice(0,100))}
-    boss.log=[new Date().toISOString().slice(0,16)+' '+me+': '+a+' '+(n||'')+' '+String(d.v??'').slice(0,60),...(boss.log||[])].slice(0,200);await save()}
+    boss.log=[new Date().toISOString().slice(0,16)+' '+me+': '+a+' '+(n||'')+' '+(boss._note||String(d.v??'').slice(0,60)),...(boss.log||[])].slice(0,200);delete boss._note;await save()}
   const all=Object.keys(db);
   return out(200,{role,perms:mine2,roles:Object.fromEntries(Object.keys(DEF).map(r=>[r,rolePerms(r)])),all:PERMS,items:Object.keys(PRICE),log:boss.log||[],
     stats:{Contas:all.length,Online:clients.size,Banidos:all.filter(x=>isBanned(db[x])).length,Salas:rooms.size,Partidas:[...rooms.values()].filter(r=>r.match&&!r.match.done).length,'Ouro total':all.reduce((s,x)=>s+(db[x].gold||0),0)},
@@ -99,6 +139,12 @@ const server=http.createServer(async(q,res)=>{
       let changed=false;for(const k of ['k','d','m','w','l','best','hits','shots']){const v=Math.min(1e9,Math.floor(Number(d[k])));if(v>(u.stats[k]||0)){u.stats[k]=v;changed=true}}
       if(changed)await save()}
     return out(200,u.stats)}
+  if(url==='/api/inv'||url==='/api/box/open'){const me=who(String(q.headers.authorization).replace('Bearer ',''));if(!me)return out(401,{error:'Entre na sua conta.'});
+    const u=db[me];let d={},item=null;
+    if(q.method==='POST'){let body='';for await(const c of q){body+=c;if(body.length>2000)return q.destroy()}try{d=JSON.parse(body||'{}')||{}}catch{return out(400,{error:'Dados inválidos.'})}
+      if(url==='/api/inv')migrate(u,d);else{item=openBox(u);if(!item)return out(409,{error:'Nenhuma caixa disponível.'})}
+      await save()}
+    return out(200,{...invView(u),item})}
   if(url==='/api/find'){const id=new URLSearchParams(q.url.split('?')[1]).get('id')||'',n=/^\d{9}$/.test(id)&&Object.keys(db).find(k=>db[k].uid===id);return out(200,n?{id,name:n,pts:user(n).pts}:{})}
   if(url==='/api/check'){const n=(new URLSearchParams(q.url.split('?')[1]).get('name')||'').toLowerCase();return out(200,{free:/^[a-z0-9_]{3,14}$/.test(n)&&!Object.hasOwn(db,n)})}
   if(q.method==='POST'&&['/api/login','/api/register','/api/recover'].includes(url)){
@@ -117,7 +163,7 @@ const server=http.createServer(async(q,res)=>{
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>80)return out(400,{error:'E-mail inválido.'});
       if(Object.hasOwn(db,key))return out(409,{error:'Esse nome já existe.'});
       if(byMail(email))return out(409,{error:'Esse e-mail já tem conta.'});
-      const salt=crypto.randomBytes(16).toString('hex');db[key]={id:crypto.randomUUID(),name:key,email,salt,hash:hash(p,salt),pts:1000,w:0,l:0,games:0,season:season()};
+      const salt=crypto.randomBytes(16).toString('hex');db[key]={id:crypto.randomUUID(),name:key,email,salt,hash:hash(p,salt),pts:1000,w:0,l:0,games:0,season:season(),inv:{boxes:0,ch:[0],sk:[0],migrated:true}};
       recovery=newCode(db[key]);await save();
     }else if(url==='/api/recover'){
       const u=Object.hasOwn(db,key)&&db[key];
@@ -149,7 +195,7 @@ function settle(m){
     const perf=Math.max(-5,Math.min(10,rep.k-rep.d)),tier=Math.min(5,Math.max(0,u.pts-1000)/300|0),before=u.pts;
     // fácil no Bronze, mais difícil a cada patente: Bronze, Prata, Ouro, Platina, Diamante, Lendário
     const delta=won?[40,32,25,20,15,12][tier]+perf:Math.min(-5,-[10,15,20,22,25,25][tier]+perf);
-    u.pts=Math.max(0,u.pts+delta);won?u.w++:u.l++;u.games++;
+    u.pts=Math.max(0,u.pts+delta);won?u.w++:u.l++;u.games++;if(won)invOf(u).boxes++;
     let g=won?70:40;const k=rep.k|0;if(k>0&&[...m.reports.values()].every(x=>x.k<=k))g+=30;g+=Math.floor(Math.min(k,50)/5)*10;
     if(won&&u.day!==today()){u.day=today();g+=50}
     const B=bossRec()?.bonus;if(B&&B.until>Date.now())g=Math.round(g*B.x);
@@ -213,5 +259,7 @@ server.on('upgrade',(q,sock)=>{
   sock.on('error',()=>{});
   sock.on('close',()=>{clearInterval(timer);[...c.rooms.keys()].forEach(r=>leave(c,r));if(clients.get(c.name)===c)clients.delete(c.name)});
 });
-(async()=>{if(useRedis)db=JSON.parse(await redis(['GET','arena_db'])||'{}');else try{db=JSON.parse(fs.readFileSync('db.json'))}catch{}
+(async()=>{if(useRedis){const raw=await redis(['GET','arena_db']);db=JSON.parse(raw||'{}');
+    // cópia de segurança do dia, guardada por 30 dias
+    if(raw)await redis(['SET','arena_db_backup_'+today(),raw,'NX','EX',2592000])}else try{db=JSON.parse(fs.readFileSync('db.json'))}catch{}
   Object.keys(db).forEach(ensureUid);server.listen(E.PORT||3000,()=>console.log('Arena Strike no ar'))})();
