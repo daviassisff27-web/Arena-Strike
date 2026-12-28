@@ -89,7 +89,7 @@ async function shopApi(q,url,me,out){
   const boss=bossRec()||u;
   if(d.do){
     const a=String(d.do),deny=()=>out(403,{error:'Sem permissão.'});
-    if(a==='perms'||a==='rank'?!own:!can({unban:'ban',unmute:'mute',reward:'bonus',giveall:'give'}[a]||a)||(a==='giveall'&&!own))return deny();
+    if(a==='perms'||a==='rank'?!own:!can({unban:'ban',unmute:'mute',reward:'bonus',giveall:'give',take:'give',restore:'rank'}[a]||a)||(['giveall','take','restore'].includes(a)&&!own))return deny();
     if(a==='announce')clients.forEach(c=>send(c,{t:'ann',text:String(d.v).slice(0,120)}));
     else if(a==='bonus'){const x=Number(d.v),h=Number(d.h);if(!(x>=1&&x<=3&&h>0&&h<=168))return out(400,{error:'Bônus de 1 a 3, até 168 horas.'});boss.bonus={x,until:Date.now()+h*36e5}}
     else if(a==='perms'){if(!Object.hasOwn(DEF,d.v)||d.v==='dono')return out(400,{error:'Cargo inválido.'});(boss.roles||={})[d.v]=PERMS.filter(p=>(Array.isArray(d.perms)?d.perms:[]).includes(p))}
@@ -104,17 +104,19 @@ async function shopApi(q,url,me,out){
       if(!own&&[...r.members].some(c=>roleOf(c.name)))return deny();
       if(r.match)r.match.done=true;[...r.members].forEach(c=>{send(c,{t:'closed'});leave(c,String(d.v))})}
     else{
-      if(!['ban','unban','kick','gold','give','giveall','role','mute','unmute','rank'].includes(a))return out(400,{error:'Ação inválida.'});
+      if(!['ban','unban','kick','gold','give','giveall','take','restore','role','mute','unmute','rank'].includes(a))return out(400,{error:'Ação inválida.'});
       if(!n)return out(404,{error:'Jogador não encontrado.'});
       const t=db[n],tr=roleOf(n);delete boss._note;
-      if((tr==='owner'&&!(own&&['gold','give','giveall','rank'].includes(a)))||(n!==me&&(RANK[tr]||0)>=RANK[role])||(n===me&&!own))return deny();
+      if((tr==='owner'&&!(own&&['gold','give','giveall','take','restore','rank'].includes(a)))||(n!==me&&(RANK[tr]||0)>=RANK[role])||(n===me&&!own))return deny();
       if(a==='gold'){const v=Math.trunc(Number(d.v));if(!v||Math.abs(v)>1e6)return out(400,{error:'Valor inválido.'});coin(t,v,'admin')}
       else if(a==='giveall'){t.items=Object.keys(PRICE);coin(t,1000000,'dar tudo')}
+      else if(a==='take'){if(!Object.hasOwn(PRICE,d.v))return out(400,{error:'Item inválido.'});t.items=(t.items||[]).filter(k=>k!==d.v);const[y,i]=d.v.split(':');if(t.inv?.[y]&&+i)t.inv[y]=t.inv[y].filter(x=>x!==+i)}
+      else if(a==='restore'){if(t.prevPts===undefined)return out(400,{error:'Sem patente anterior.'});[t.pts,t.prevPts]=[t.prevPts,t.pts];const c=clients.get(n);if(c)send(c,{t:'rank',pts:t.pts})}
       else if(a==='give'){if(!Object.hasOwn(PRICE,d.v))return out(400,{error:'Item inválido.'});t.items=[...new Set([...(t.items||[]),d.v])]}
       else if(a==='role'){const nr=Object.hasOwn(DEF,d.v)?d.v:'';if(!own&&(nr==='dono'||tr==='dono'))return deny();if(!own&&(RANK[nr]>=RANK[role]||rolePerms(nr).some(p=>!can(p))))return deny();t.role=nr}
       else if(a==='mute'){const h=Math.max(.1,Math.min(720,Number(d.h)||1));t.mutedUntil=Date.now()+h*36e5;const c=clients.get(n);c?.rooms.forEach((_,r)=>cast(r,{t:'mute',peer:c.id},c))}
       else if(a==='unmute')t.mutedUntil=0
-      else if(a==='rank'){const v=Number(d.v);if(d.v===''||!Number.isInteger(v)||v<0||v>100000)return out(400,{error:'Pontos de 0 a 100000.'});boss._note=(t.pts??1000)+' → '+v+' pts';t.pts=v;t.season=season();const c=clients.get(n);if(c)send(c,{t:'rank',pts:v})}
+      else if(a==='rank'){const v=Number(d.v);if(d.v===''||!Number.isInteger(v)||v<0||v>100000)return out(400,{error:'Pontos de 0 a 100000.'});t.prevPts=t.pts??1000;boss._note=(t.pts??1000)+' → '+v+' pts';t.pts=v;t.season=season();const c=clients.get(n);if(c)send(c,{t:'rank',pts:v})}
       else if(a==='ban'){const h=Math.max(0,Math.min(87600,Number(d.h)||0));t.banned=true;t.banUntil=h?Date.now()+h*36e5:0;t.banReason=String(d.v||'').slice(0,100);kick(n,'Você foi banido. '+t.banReason)}
       else if(a==='unban'){t.banned=false;t.banUntil=0;t.banReason=''}
       else kick(n,'Você foi expulso. '+String(d.v||'').slice(0,100))}
@@ -131,7 +133,7 @@ const server=http.createServer(async(q,res)=>{
   if(['/api/shop','/api/buy','/api/admin'].includes(url)){const me=who(String(q.headers.authorization).replace('Bearer ',''));return me?shopApi(q,url,me,out).catch(e=>{console.error(e);out(500,{error:'Erro no servidor.'})}):out(401,{error:'Entre na sua conta.'})}
   if(url==='/api/config')return out(200,cfg());
   if(url==='/api/top'){const me=who(String(q.headers.authorization).replace('Bearer ',''));if(!me)return out(401,{error:'Entre na sua conta.'});
-    const all=Object.keys(db).map(n=>({n,pts:user(n).pts,w:db[n].w,l:db[n].l})).sort((a,b)=>b.pts-a.pts).map((u,i)=>{const elite=i<100&&u.pts>=2500;return {...u,n:(BADGE[roleOf(u.n)]||'')+(elite?'★ ':'')+u.n,elite,pos:i+1,me:u.n===me}});
+    const all=Object.keys(db).map(n=>({n,id:db[n].uid,pts:user(n).pts,w:db[n].w,l:db[n].l})).sort((a,b)=>b.pts-a.pts).map((u,i)=>{const elite=i<100&&u.pts>=2500;return {...u,n:(BADGE[roleOf(u.n)]||'')+(elite?'★ ':'')+u.n,elite,pos:i+1,me:u.n===me}});
     return out(200,all.filter(u=>u.pos<=100||u.me))}
   if(url==='/api/stats'){const me=who(String(q.headers.authorization).replace('Bearer ',''));if(!me)return out(401,{error:'Entre na sua conta.'});
     const u=db[me];u.stats||={};
@@ -181,7 +183,7 @@ const server=http.createServer(async(q,res)=>{
   const name=url==='/'?'index.html':url.slice(1);
   if(!['index.html','net.js','manifest.json','service-worker.js','icon-192.png','icon-512.png','maskable-192.png','maskable-512.png'].includes(name))return out(404,{});
   const file=path.join(__dirname,name);
-  fs.readFile(file,(err,data)=>{if(err)return out(404,{});if(name==='index.html')data=patchGame(data.toString('utf8'));res.writeHead(200,{'content-type':TYPES[file.split('.').pop()]||'text/plain','cache-control':'no-cache'});res.end(data)});
+  fs.readFile(file,(err,data)=>{if(err)return out(404,{});if(name==='index.html')data=patchGame(data.toString('utf8'));if(name==='net.js')data=patchNet(data.toString('utf8'));res.writeHead(200,{'content-type':TYPES[file.split('.').pop()]||'text/plain','cache-control':'no-cache'});res.end(data)});
 });
 // ---- WebSocket ----
 const rooms=new Map(), clients=new Map();
@@ -218,6 +220,33 @@ function ensureUid(n){
   if(!db[n].uid){let id;do id=String(crypto.randomInt(1e8,1e9));while(Object.values(db).some(u=>u.uid===id));db[n].uid=id;save()}
   return db[n].uid}
 // Cada item: [trecho do index.html, novo trecho]. O arquivo no disco não muda.
+const RANKING=`function openRank() {
+  const el = document.createElement('div'); el.style.cssText = 'position:fixed;inset:0;z-index:60;overflow:auto;touch-action:pan-y;background:linear-gradient(#08102a,#03050c);color:#fff;font:14px system-ui;padding:12px';
+  const add = (tag, txt, css, to=el) => { const e = document.createElement(tag); e.textContent = txt; e.style.cssText = css || ''; to.appendChild(e); return e; };
+  add('button','← Voltar','padding:12px 18px;background:#111a2b;color:#fff;border:1px solid #148cff').onclick = () => el.remove();
+  add('h2','RANKING','text-align:center;font-style:italic');
+  const mine = add('div','','max-width:640px;margin:auto;padding:12px;border:2px solid #148cff;border-radius:10px;display:flex;gap:12px;align-items:center'), list = add('div','Carregando...','max-width:640px;margin:10px auto');
+  document.body.appendChild(el);
+  const badge = p => rankName(p);
+  fetch('/api/top',{headers:{Authorization:'Bearer '+localStorage.getItem('arena_token')}}).then(r => { if (!r.ok) throw 0; return r.json(); }).then(all => {
+    const me = all.find(u => u.me), p = me ? me.pts : rank.pts, sum = rank.hist.reduce((a,h) => a + (+h.d||0), 0);
+    mine.innerHTML = emblem(me?.elite ? 6 : tierOf(p), 76);
+    add('div','Meu desempenho\\n' + (me?.elite ? 'Lenda Suprema' : badge(p)) + ' · ' + p + ' pontos\\nPosição global: ' + (me ? '#' + me.pos : '-') + '\\nTemporada ' + (rank.season || '-') + ': ' + (sum >= 0 ? '+' : '') + sum + ' nas últimas ' + rank.hist.length + ' partidas','white-space:pre-line;line-height:1.6;font-weight:700',mine);
+    list.textContent = ''; add('h3','Top Global','',list);
+    all.filter(u => u.pos <= 100).forEach(u => {
+      const c = ['#ffd21f','#cbd5e0','#c07a42'][u.pos-1];
+      const row = add('div','','display:flex;gap:10px;align-items:center;margin:4px 0;padding:' + (c ? '12px' : '7px') + ';border-radius:8px;background:' + (u.me ? '#12408a' : '#0f172a') + ';border-left:5px solid ' + (c || '#223'), list);
+      add('b','#' + u.pos,'width:40px;color:' + (c || '#8aa'),row);
+      add('b',u.n.replace(/[^A-Za-z0-9_]/g,'').slice(0,1).toUpperCase(),'width:36px;line-height:36px;text-align:center;border-radius:50%;background:hsl(' + (Number(u.id)%360) + ' 55% 38%)',row);
+      add('div',u.n + '\\nID ' + u.id,'flex:1;white-space:pre-line;font-weight:700',row);
+      add('div',(u.elite ? 'Lenda Suprema' : badge(u.pts)) + '\\n' + u.pts + ' pts','text-align:right;white-space:pre-line',row);
+    });
+  }).catch(() => list.textContent = 'Não consegui carregar o ranking.');
+}`;
+// a conexão volta sozinha e entra de novo nas salas
+function patchNet(js){
+  return js.replace(/ws\.onclose=[^\n]*/,()=>"ws.onclose=()=>{box.style.display='flex';msg.textContent='Reconectando...';setTimeout(()=>connect(token),2000)};")
+    .replace("if(m.t==='hello'){",()=>"if(m.t==='hello'){rooms.forEach((R,k)=>{R.others.clear();send({t:'join',r:k});if(R.mine)send({t:'pres',r:k,d:R.mine})});")}
 const PATCH=[
   // lobby: sai o JOGAR da esquerda; o amarelo abre todos os modos
   [`['▶ JOGAR',()=>showModes('main')],`,``],
@@ -231,7 +260,19 @@ const PATCH=[
     const to = V(o.pos.x, o.cr ? 1.05 : 1.55, o.pos.z).sub(origin), d = to.length(); if (d < near) { near = d; dir.copy(to).normalize(); } }); }`],
   [`const sp = w.spread * (aiming ? .3 : 1) * (moving ? 1.4 : 1);`,`const sp = bot ? 0 : w.spread * (aiming ? .3 : 1) * (moving ? 1.4 : 1);`],
   // painel: botão Dar TUDO
-  [`btn('Liberar item',()=>call('give',{v:s.value}),main)}`,`btn('Liberar item',()=>call('give',{v:s.value}),main);if(own)btn('🎁 Dar TUDO',()=>call('giveall'),main)}`],
+  [`btn('Liberar item',()=>call('give',{v:s.value}),main)}`,`btn('Liberar item',()=>call('give',{v:s.value}),main);if(own)btn('🎁 Dar TUDO',()=>call('giveall'),main);if(own)btn('Remover item',()=>{if(confirm('Remover este item?'))call('take',{v:s.value})},main)}`],
+  [`btn('Salvar patente',()=>call('rank',{v:v.value}),main)}`,`btn('Salvar patente',()=>{if(confirm('Mudar a patente?'))call('rank',{v:v.value})},main);btn('Restaurar anterior',()=>{if(confirm('Voltar à patente anterior?'))call('restore')},main)}`],
+  // ranking só para consulta; a fila ranqueada fica no menu Jogar
+  [`['📊 RANKING',()=>$('rankBtn').click()]`,`['📊 RANKING',()=>openRank()]`],
+  [`['🏆','Mata-mata ranqueado','Vale pontos de patente. Jogar',()=>{close();$('rankBtn').click()}]`,`['🏆','Ranqueada 4v4','Vale pontos de patente',()=>{close();$('mmCancel').textContent='CANCELAR BUSCA';mmStart(4)}],['🥈','Ranqueada 2v2','Vale pontos de patente',()=>{close();$('mmCancel').textContent='CANCELAR BUSCA';mmStart(2)}]`],
+  [`// ---------- visual novo do lobby ----------`,RANKING+`\n// ---------- visual novo do lobby ----------`],
+  // sala privada: só o código, sem senha
+  [`p.placeholder = 'Senha (mínimo 4)'; p.type = 'password';`,`p.hidden = true;`],
+  [`% 900000), p.value));`,`% 900000), ''));`],
+  [`if (pass.length < 4) return home('A senha precisa de pelo menos 4 caracteres.');`,`pass = pass || 'sala' + c;`],
+  [`if (!host && !boss()) return leave`,`for (let i=0;i<24 && !host && !boss();i++) await new Promise(r=>setTimeout(r,250));\n      if (!host && !boss()) return leave`],
+  [`Sala não encontrada. Confira o código e a senha.`,`Sala não encontrada. Confira o código.`],
+  [`then(() => feed('Código copiado')));`,`then(() => feed('Código copiado')));\n    el2('button','Convidar amigos',box,() => { const text = 'Entre na minha sala do Arena Strike. Código: ' + code + ' ' + location.origin; if (navigator.share) navigator.share({ text }).catch(()=>{}); else navigator.clipboard?.writeText(text); });`],
   // skins na arma inteira (as mãos ficam sem pintura)
   [`const g = new THREE.Group(), metal = kit(), matte = kit();`,`const g = new THREE.Group(), metal = kit(); let matte = kit();`],
   [`const glove = 0x2c3128, pad = 0x171a15`,`const body = matte.mesh(matteMat); body.userData.metal = true; g.add(body); matte = kit();
@@ -239,7 +280,7 @@ const PATCH=[
   [`m.position.set(x*.0415,.01,.005); g.add(m);`,`m.position.set(x*.0415,.01,.005); m.userData.metal = true; g.add(m);`],
   [`partMats[0], 0, -.12, .15, .3);`,`partMats[0], 0, -.12, .15, .3); g.children[g.children.length-1].userData.metal = true;`],
   [`u.pump = w.pump;`,`u.pump = w.pump; if (w.pump) paintSkin(w.pump, sk);`],
-  [`Servidor disponível ✔ · v13`,`Servidor disponível ✔ · v14`]
+  [`Servidor disponível ✔ · v13`,`Servidor disponível ✔ · v15`]
 ];
 function patchGame(html){
   for(const [a,b] of PATCH){if(!html.includes(a)){console.log('ajuste não encontrado:',a.slice(0,50));continue}html=html.replace(a,()=>b)}
