@@ -220,7 +220,7 @@ function settle(m){
 // ranqueada contra bots: um resultado por partida iniciada
 function settleBot(c,m){
   const B=c.bot,a=m.a|0,b=m.b|0;
-  if(!B||a===b||a<0||b<0||Date.now()-B.at<Number(E.MIN_MATCH_MS??30000))return;
+  if(!B||a===b||a<0||b<0||Date.now()-B.at<Number(E.MIN_MATCH_MS??8000))return;
   c.bot=null;
   const tm=m.tm===1?1:0;
   settle({score:a+':'+b,roster:new Map([[c.name,tm]]),reports:new Map([[c.name,{k:Math.max(0,m.k|0),d:Math.max(0,m.d|0)}]])});
@@ -434,10 +434,46 @@ function skinThumbs(){
       try{const u=thumb(kind,i);pic.style.cssText='display:block;height:58px;background:url('+u+') center/contain no-repeat';pic.dataset.kind=kind}catch(e){console.error('miniatura',e);pic.dataset.kind=kind}});
   },400);
 }
+// ---- partidas até 4 e escolha de arma na Coleção ----
+PATCH.push(
+  [`const GOALS = { 1:10, 2:15, 4:30,`, `const GOALS = { 1:4, 2:4, 4:4,`],
+  [`kills:30, secs:300`, `kills:4, secs:300`],
+  [`[10,15,30,40,50]`, `[4,10,15,30,40]`],
+  [`const own = ['scar','ump','deagle','doze'].includes(picks.gun), m = own ? buildGunModel(picks.gun, true) : gunModels[picks.gun].clone(), hands = [];`,
+   `const gk = showGun || picks.gun, own = ['scar','ump','deagle','doze'].includes(gk), m = own ? buildGunModel(gk, true) : gunModels[gk].clone(), hands = [];`],
+  [`shopPics['s'+it.id+picks.gun]||=gunShot(it.id)`, `shopPics['s'+it.id+(showGun||picks.gun)]||=gunShot(it.id)`],
+  [`const isAura=cat==='au'||cat==='bm',pic=`, `if(cat==='sk'&&!box.querySelector('.gunbar')){const bar=document.createElement('div');bar.className='gunbar';bar.style.cssText='display:flex;gap:4px;flex-wrap:wrap;width:100%;grid-column:1/-1';
+    for(const [k,n] of [['scar','SCAR'],['ump','UMP'],['deagle','Desert'],['doze','Doze'],['awm','AWM']]){const g=document.createElement('button');g.textContent=n;g.style.cssText='flex:1;padding:8px 4px;font-weight:800;color:#fff;background:#111a2b;border:2px solid '+((showGun||picks.gun)===k?'#ffd21f':'#2a3f6b');g.onclick=()=>{showGun=k;cfg.view='hero';refresh();draw()};bar.appendChild(g)}box.appendChild(bar)}
+  const isAura=cat==='au'||cat==='bm',pic=`]
+);
+// ---- modos da ranqueada e da sala privada ----
+PATCH.push(
+  [`PAGES.ranked=['Outros modos',[['⚔️','Mata-mata','Online, em equipe',fechar(()=>$('quick').click())],...PAGES.ranked[1].slice(0,3)]];`,
+   `PAGES.rk[1].push(...PAGES.ranked[1].slice(0,3));
+  const rkModos=PAGES.rk[1].slice(), rkNomes=rkModos.map(m=>m[1]);
+  const rkLer=()=>{try{const v=JSON.parse(localStorage.getItem('arena_rkm'));const f=v.filter(n=>rkNomes.includes(n));if(f.length)return f}catch(e){}return rkNomes.slice()};
+  function rkEscolher(){
+    const box=document.createElement('div');box.style.cssText='position:fixed;inset:0;z-index:55;overflow:auto;background:#050a16f7;color:#fff;font:16px system-ui;padding:20px;text-align:center';
+    const t=document.createElement('h2');t.textContent='Marque os modos do sorteio';box.appendChild(t);let sel=rkLer();
+    const btn=(txt,f)=>{const b=document.createElement('button');b.textContent=txt;b.style.cssText='display:block;width:100%;max-width:340px;margin:6px auto;padding:12px;font-weight:800;color:#fff;background:#111a2b;border:3px solid #2a3f6b';b.onclick=f;box.appendChild(b);return b};
+    rkNomes.forEach(n=>{const paint=()=>{const on=sel.includes(n);b.textContent=(on?'✔ ':'')+n;b.style.borderColor=on?'#ffd21f':'#2a3f6b'};
+      const b=btn(n,()=>{sel=sel.includes(n)?sel.filter(x=>x!==n):[...sel,n];paint()});paint()});
+    btn('Salvar',()=>{if(!sel.length){t.textContent='Marque pelo menos um modo';return}try{localStorage.setItem('arena_rkm',JSON.stringify(sel))}catch(e){}box.remove()});
+    document.body.appendChild(box);
+  }
+  PAGES.rk[1].unshift(['🎲','Aleatório','Sorteia entre os modos marcados',()=>{
+    const sel=rkLer(),op=rkModos.filter(m=>sel.includes(m[1]));let ult='',i;try{ult=localStorage.getItem('arena_rk')||''}catch(e){}
+    do i=Math.random()*op.length|0;while(op.length>1&&op[i][1]===ult);try{localStorage.setItem('arena_rk',op[i][1])}catch(e){}
+    op[i][3]();feed('Modo sorteado: '+op[i][1]);}],['✅','Escolher modos','Marque 2, 3, 4 ou todos',rkEscolher]);
+  PAGES.ranked=['Outros modos',[['⚔️','Mata-mata','Online, em equipe',fechar(()=>$('quick').click())]]];
+  const salaModo=(i,n,d,k)=>[i,n,d,fechar(()=>{window.salaKind=k;window.openPriv()})];
+  PAGES.sala[1].splice(0,1,salaModo('⚔️','Mata-mata em equipe','Criar ou entrar na sala','tdm'),salaModo('🚩','Dominação','Criar ou entrar na sala','dom'),salaModo('🔥','Ponto Quente','Criar ou entrar na sala','hot'));`],
+  [`code = c; host = isHost;`, `code = c; host = isHost; if (isHost && window.salaKind) set.kind = window.salaKind;`]
+);
 function patchGame(html){
   let skip=0;for(const [a,b] of PATCH){if(!html.includes(a)){skip++;continue}html=html.replace(a,()=>b)}
   if(skip&&!patchGame.avisou){patchGame.avisou=true;console.log(skip+' ajustes dispensados (o trecho não está mais no index.html)')}
-  {const end=html.lastIndexOf('</script>');html=html.slice(0,end)+'\n;('+clientMods+')();\n;('+ownerConsole+')();\n;('+skinThumbs+')();\n'+html.slice(end)}
+  {const end=html.lastIndexOf('</script>');html=html.slice(0,end)+'\n;('+clientMods+')();\n;('+skinThumbs+')();\n'+html.slice(end)}
   return html}
 function handle(c,m){
   if(m.t==='auth'){const n=who(m.token);if(!n)return send(c,{t:'denied'});
@@ -464,7 +500,7 @@ function handle(c,m){
     const roster=new Map([...room.members].map(x=>[x.name,x.rooms.get(r)?.tm===1?1:0]));
     if(roster.size===m.n*2&&[...roster.values()].filter(Boolean).length===m.n){room.match={n:m.n,roster,at:Date.now(),reports:new Map()};room.members.forEach(x=>{x.pw={};send(x,{t:'pw',pw:{}})})}}
   const M=room.match;
-  if(m.t==='result'&&M&&!M.done&&M.roster.has(c.name)&&Date.now()-M.at>=Number(E.MIN_MATCH_MS??45000)){
+  if(m.t==='result'&&M&&!M.done&&M.roster.has(c.name)&&Date.now()-M.at>=Number(E.MIN_MATCH_MS??8000)){
     const a=m.a|0,b=m.b|0;if(a===b)return;
     M.reports.set(c.name,{score:a+':'+b,k:Math.max(0,m.k|0),d:Math.max(0,m.d|0)});
     const same=[...M.reports.values()].filter(x=>x.score===a+':'+b).length;
