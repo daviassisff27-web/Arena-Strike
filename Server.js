@@ -297,7 +297,7 @@ const PATCH=[
   // aimbot: poder do dono, desligado na ranqueada
   [`const origin = camera.getWorldPosition(V()), dir = camera.getWorldDirection(V());`,
    `const origin = camera.getWorldPosition(V()), dir = camera.getWorldDirection(V()), bot = PW.aim && !ranked && !matched;
-  if (bot) { let near = 45; [...actors, ...[...peers].filter(([id]) => !PWP.get(id)?.inv).map(x => x[1])].forEach(o => {
+  if (bot) { let near = 45; (aimLock ? [aimLock] : [...actors, ...[...peers].filter(([id]) => !PWP.get(id)?.inv).map(x => x[1])]).forEach(o => {
     if (!o.alive || o.team === me.team || !canSee(rig.position, o.pos)) return;
     const to = V(o.pos.x, o.cr ? 1.05 : 1.55, o.pos.z).sub(origin), d = to.length(); if (d < near) { near = d; dir.copy(to).normalize(); } }); }`],
   [`const sp = w.spread * (aiming ? .3 : 1) * (moving ? 1.4 : 1);`,`const sp = bot ? 0 : w.spread * (aiming ? .3 : 1) * (moving ? 1.4 : 1);`],
