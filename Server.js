@@ -224,6 +224,8 @@ function settleBot(c,m){
 function ensureUid(n){
   if(!db[n].uid){let id;do id=String(crypto.randomInt(1e8,1e9));while(Object.values(db).some(u=>u.uid===id));db[n].uid=id;save()}
   return db[n].uid}
+// mapas: o mesmo para toda a sala; respeita os desativados no painel
+const okMap=w=>{const on=[0,1,2,3,4,5].filter(i=>!cfg().maps?.[i]?.off);return on.includes(w)?w:on[crypto.randomInt(on.length||1)]??0};
 // Cada item: [trecho do index.html, novo trecho]. O arquivo no disco não muda.
 const RANKING=`function openRank() {
   const el = document.createElement('div'); el.style.cssText = 'position:fixed;inset:0;z-index:60;overflow:auto;touch-action:pan-y;background:linear-gradient(#08102a,#03050c);color:#fff;font:14px system-ui;padding:12px';
@@ -250,7 +252,7 @@ const RANKING=`function openRank() {
 }`;
 // a conexão volta sozinha e entra de novo nas salas
 function patchNet(js){
-  return js.replace(/ws\.onclose=[^\n]*/,()=>"ws.onclose=()=>{box.style.display='flex';msg.textContent='Reconectando...';setTimeout(()=>connect(token),2000)};")
+  return js.replace(/ws\.onclose=[^\n]*/,()=>"ws.onclose=()=>{NET.onDrop?.();box.style.display='flex';msg.textContent='Reconectando...';setTimeout(()=>connect(token),2000)};")
     .replace("if(m.t==='hello'){",()=>"if(m.t==='hello'){rooms.forEach((R,k)=>{R.others.clear();send({t:'join',r:k});if(R.mine)send({t:'pres',r:k,d:R.mine})});")}
 // ---- código extra do jogo: tela cheia, voo e equipamento salvo na conta ----
 function clientMods(){
@@ -285,6 +287,14 @@ function clientMods(){
   setInterval(()=>{if(inGame&&!matched?.over)return;
     bar.style.display='none';if(h){h=0;jumpY=jumpV=0}up=0;fast=1;
     Object.keys(PW).forEach(k=>NET.api?.power(k,false));PW={};},300);
+  // o voo só existe dentro da partida: desliga no começo, no fim, ao sair e ao cair a conexão
+  const flyOff=()=>{h=up=0;fast=1;sp.textContent='VEL 2';bar.style.display='none';jumpY=jumpV=0;
+    if(PW.fly){delete PW.fly;window.NET?.api?.power('fly',false)}};
+  const begin=enter, finish=endMatch;
+  enter=function(...a){flyOff();return begin.apply(this,a)};
+  endMatch=function(...a){flyOff();return finish.apply(this,a)};
+  document.getElementById('quit').addEventListener('click',flyOff);
+  if(window.NET)NET.onDrop=()=>{PW={};flyOff()};
   // equipamento salvo na conta
   const token=localStorage.getItem('arena_token');if(!token)return;
   const api=body=>fetch('/api/equip',{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token},body}).then(r=>{if(!r.ok)throw 0;return r.json()});
@@ -340,10 +350,12 @@ function handle(c,m){
   if(m.t==='botresult')return settleBot(c,m);
   const r=String(m.r||'').slice(0,60);
   if(m.t==='join'){if(c.rooms.size>7)return;let room=rooms.get(r);if(!room)rooms.set(r,room={members:new Set()});
-    room.members.add(c);c.rooms.set(r,null);return send(c,{t:'joined',r,list:[...room.members].filter(x=>x!==c).map(x=>({peer:x.id,presence:x.rooms.get(r)}))})}
+    if(r.startsWith('pub-')&&!room.maps){room.maps=[okMap(m.want)];room.cur=0}
+    room.members.add(c);c.rooms.set(r,null);return send(c,{t:'joined',r,map:room.maps?.[room.cur],list:[...room.members].filter(x=>x!==c).map(x=>({peer:x.id,presence:x.rooms.get(r)}))})}
   if(m.t==='rtc'){if(muted(c.name)&&m.d?.s)return;const to=[...c.rooms.keys()].flatMap(k=>[...rooms.get(k).members]).find(x=>x.id===m.to);return to&&send(to,{t:'rtc',from:c.id,d:m.d})}
   if(!c.rooms.has(r))return;const room=rooms.get(r);
   if(m.t==='leave')leave(c,r);
+  if(m.t==='map'){const n=m.n|0;if(n<0||n>999)return;room.maps||=[];room.maps[n]??=okMap(m.want);room.cur=Math.max(room.cur||0,n);return send(c,{t:'map',r,n,map:room.maps[n]})}
   if(m.t==='pres'){if(m.d){if(!c.pw?.fly&&!c.pw?.jump&&m.d.y>1.5)m.d.y=1.5;delete m.d.pw;delete m.d.tag;if(Object.keys(c.pw||{}).length)m.d.pw=c.pw;m.d.tag=BADGE[roleOf(c.name)]}c.rooms.set(r,m.d);cast(r,{t:'p',r,peer:c.id,d:m.d},c)}
   if(m.t==='emit'&&!(muted(c.name)&&['chat','voice'].includes(m.topic))&&!(m.topic==='hit'&&[...room.members].some(x=>x.id===m.d?.target&&(x.pw?.god||x.pw?.inv))))cast(r,{t:'msg',r,topic:String(m.topic),data:m.d,peer:c.id});
   if(m.t==='start'&&!room.match&&(m.n===1||m.n===2||m.n===4)&&room.members.size>=2&&room.members.size<=m.n*2){
