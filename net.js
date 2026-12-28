@@ -52,12 +52,15 @@ async function rtc(from,d){
 }
 const NET=window.NET={
   ready:new Promise(r=>done=r),onRank:null,
-  join:name=>new Promise(ok=>{
+  join:(name,want)=>new Promise(ok=>{
     const R={mine:{},others:new Map(),on:{},watch:new Set()};rooms.set(name,R);
     R.api={name,presence:async d=>{R.mine={...R.mine,...d};for(const k in d)if(d[k]===null)delete R.mine[k];send({t:'pres',r:name,d:R.mine})},peers:()=>list(R),emit:async(topic,d)=>{send({t:'emit',r:name,topic,d})},
       on:(t,f)=>{(R.on[t]||=[]).push(f)},onPeers:f=>{R.watch.add(f);setTimeout(()=>f({peers:list(R),joined:[],left:[],updated:[]}));return()=>R.watch.delete(f)},leave:async()=>{rooms.delete(name);send({t:'leave',r:name});if(!name.startsWith('mm-'))[...pcs.keys()].forEach(drop)}};
-    R.ok=ok;send({t:'join',r:name});
+    R.ok=ok;send({t:'join',r:name,want});
   }),
+  // mapa da próxima rodada: o primeiro pedido define e todos da sala recebem o mesmo
+  roundMap:(room,n,want)=>new Promise(ok=>{const R=rooms.get(room.name);if(!R)return ok(null);
+    (R.maps||={})[n]=ok;send({t:'map',r:room.name,n,want});setTimeout(()=>ok(null),4000)}),
   start:(room,n)=>send({t:'start',r:room.name,n}),
   result:(room,a,b,k,d)=>send({t:'result',r:room.name,a,b,k,d}),
   botStart:n=>send({t:'botstart',n}),
@@ -86,7 +89,8 @@ function connect(token){
     if(m.t==='mute')drop(m.peer);
     if(m.t==='ann')alert('📢 '+m.text);
     if(!R)return;
-    if(m.t==='joined'){m.list.forEach(x=>R.others.set(x.peer,x.presence));R.ok(R.api)}
+    if(m.t==='joined'){m.list.forEach(x=>R.others.set(x.peer,x.presence));if(m.map!=null)R.api.map=m.map;R.ok(R.api)}
+    if(m.t==='map')R.maps?.[m.n]?.(m.map);
     if(m.t==='p')R.others.set(m.peer,m.d);
     if(m.t==='gone')R.others.delete(m.peer);
     if(m.t==='p'||m.t==='gone')notify(R);
