@@ -31,7 +31,7 @@ const RANK={owner:6,dono:5,sub:4,admin:3,mod:2,vip:0,inf:0},BADGE={owner:'👑',
 const DEF={dono:PERMS,sub:PERMS,admin:['ban','kick','mute','tp','rooms'],mod:['ban','kick','mute'],vip:[],inf:[]};
 const rolePerms=r=>r==='owner'||r==='dono'?PERMS:bossRec()?.roles?.[r]||DEF[r]||[];
 const muted=n=>(db[n]?.mutedUntil||0)>Date.now();
-const POW=['inv','speed','jump','god','regen','vision','ammo','reload','esp','aim'];
+const POW=['inv','speed','jump','god','regen','vision','ammo','reload','esp','aim','fly'];
 const cfg=()=>bossRec()?.cfg||{shop:{},guns:{},maps:{},modes:{}};
 const bossRec=()=>Object.values(db).find(x=>E.OWNER_UID&&x.uid===E.OWNER_UID);
 function kick(n,why){const c=clients.get(n);if(!c)return;send(c,{t:'kick',why});clients.delete(n);setTimeout(()=>c.sock.destroy(),300)}
@@ -131,6 +131,10 @@ async function shopApi(q,url,me,out){
 const server=http.createServer(async(q,res)=>{
   const url=q.url.split('?')[0], out=(c,o)=>{res.writeHead(c,{'content-type':'application/json'});res.end(JSON.stringify(o))};
   if(['/api/shop','/api/buy','/api/admin'].includes(url)){const me=who(String(q.headers.authorization).replace('Bearer ',''));return me?shopApi(q,url,me,out).catch(e=>{console.error(e);out(500,{error:'Erro no servidor.'})}):out(401,{error:'Entre na sua conta.'})}
+  if(url==='/api/equip'){const me=who(String(q.headers.authorization).replace('Bearer ',''));if(!me)return out(401,{error:'Entre na sua conta.'});const u=db[me];
+    if(q.method!=='POST')return out(200,{eq:u.eq||null});
+    let body='';q.on('data',c=>{body+=c;if(body.length>500)q.destroy()});return q.on('end',async()=>{try{const d=JSON.parse(body),inv=invOf(u);
+      u.eq={ch:inv.ch.includes(+d.ch)?+d.ch:0,sk:inv.sk.includes(+d.sk)?+d.sk:0,load:String(d.load||'').replace(/[^a-z,]/g,'').slice(0,40)};await save();out(200,{eq:u.eq})}catch{out(400,{error:'Dados inválidos.'})}})}
   if(url==='/api/config')return out(200,cfg());
   if(url==='/api/top'){const me=who(String(q.headers.authorization).replace('Bearer ',''));if(!me)return out(401,{error:'Entre na sua conta.'});
     const all=Object.keys(db).map(n=>({n,id:db[n].uid,pts:user(n).pts,w:db[n].w,l:db[n].l})).sort((a,b)=>b.pts-a.pts).map((u,i)=>{const elite=i<100&&u.pts>=2500;return {...u,n:(BADGE[roleOf(u.n)]||'')+(elite?'★ ':'')+u.n,elite,pos:i+1,me:u.n===me}});
@@ -183,7 +187,7 @@ const server=http.createServer(async(q,res)=>{
   const name=url==='/'?'index.html':url.slice(1);
   if(!['index.html','net.js','manifest.json','service-worker.js','icon-192.png','icon-512.png','maskable-192.png','maskable-512.png'].includes(name))return out(404,{});
   const file=path.join(__dirname,name);
-  fs.readFile(file,(err,data)=>{if(err)return out(404,{});if(name==='index.html')data=patchGame(data.toString('utf8'));if(name==='net.js')data=patchNet(data.toString('utf8'));res.writeHead(200,{'content-type':TYPES[file.split('.').pop()]||'text/plain','cache-control':'no-cache'});res.end(data)});
+  fs.readFile(file,(err,data)=>{if(err)return out(404,{});if(name==='manifest.json')try{data=JSON.stringify({...JSON.parse(data),display:'fullscreen',orientation:'landscape'})}catch{}if(name==='index.html')data=patchGame(data.toString('utf8'));if(name==='net.js')data=patchNet(data.toString('utf8'));res.writeHead(200,{'content-type':TYPES[file.split('.').pop()]||'text/plain','cache-control':'no-cache'});res.end(data)});
 });
 // ---- WebSocket ----
 const rooms=new Map(), clients=new Map();
@@ -247,12 +251,49 @@ const RANKING=`function openRank() {
 function patchNet(js){
   return js.replace(/ws\.onclose=[^\n]*/,()=>"ws.onclose=()=>{box.style.display='flex';msg.textContent='Reconectando...';setTimeout(()=>connect(token),2000)};")
     .replace("if(m.t==='hello'){",()=>"if(m.t==='hello'){rooms.forEach((R,k)=>{R.others.clear();send({t:'join',r:k});if(R.mine)send({t:'pres',r:k,d:R.mine})});")}
+// ---- código extra do jogo: tela cheia, voo e equipamento salvo na conta ----
+function clientMods(){
+  const root=document.documentElement;
+  // tela cheia: o Chrome só deixa entrar depois de um toque, então o primeiro toque ao voltar já restaura
+  const full=e=>{if(document.fullscreenElement||e.target.closest?.('#fullBtn,input,select')||!matchMedia('(pointer:coarse)').matches)return;
+    root.requestFullscreen?.({navigationUI:'hide'}).then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{})};
+  addEventListener('touchend',full,true);
+  // voo (o servidor só liga o poder 'fly' para o dono)
+  let h=0,up=0,fast=1;const SPEEDS=[5,8,12];
+  const bar=document.createElement('div');bar.style.cssText='position:fixed;left:50%;top:56px;transform:translateX(-50%);z-index:40;display:none;gap:8px;touch-action:none';
+  const btn=t=>{const b=document.createElement('button');b.textContent=t;b.style.cssText='width:64px;height:48px;border:2px solid #ffd21f;border-radius:10px;background:#0b1026cc;color:#fff;font-weight:900;touch-action:none;user-select:none';bar.appendChild(b);return b};
+  [['▲',1],['▼',-1]].forEach(([t,v])=>{const b=btn(t);b.onpointerdown=e=>{e.stopPropagation();b.setPointerCapture(e.pointerId);up=v};b.onpointerup=b.onpointercancel=()=>up=0});
+  const sp=btn('VEL 2');sp.onpointerdown=e=>{e.stopPropagation();fast=(fast+1)%3;sp.textContent='VEL '+(fast+1)};
+  document.body.appendChild(bar);
+  const walk=step;
+  step=function(dt,now){
+    walk(dt,now);
+    const on=typeof PW!=='undefined'&&!!PW.fly&&!ranked&&!matched&&me.alive;
+    bar.style.display=on?'flex':'none';
+    if(!me.alive){h=up=0;return}
+    if(on){if(!h)h=Math.max(jumpY,.3);h=clamp(h+up*5*dt,.05,8);
+      const f=V(-Math.sin(yaw),0,-Math.cos(yaw)),r=V(Math.cos(yaw),0,-Math.sin(yaw)),d=V().addScaledVector(f,-move.y).addScaledVector(r,move.x);
+      if(d.lengthSq()>1)d.normalize();
+      // passos curtos para não atravessar parede
+      const extra=Math.max(0,SPEEDS[fast]-4.6)*dt;for(let i=0;i<3;i++){rig.position.addScaledVector(d,extra/3);collide(rig.position,.36)}}
+    else if(h){up=0;h=Math.max(0,h-3*dt)}
+    else return;
+    jumpV=0;jumpY=h;rig.position.y=eye+h;
+  };
+  // equipamento salvo na conta
+  const token=localStorage.getItem('arena_token');if(!token)return;
+  const api=body=>fetch('/api/equip',{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token},body}).then(r=>{if(!r.ok)throw 0;return r.json()});
+  const now=()=>JSON.stringify({ch:+cfg.ch||0,sk:+cfg.sk||0,load:cfg.load||''});
+  let last='';
+  api().then(({eq})=>{if(eq){cfg.ch=eq.ch;cfg.sk=eq.sk;if(eq.load)cfg.load=eq.load;keep();refresh();last=now()}
+    setInterval(()=>{const v=now();if(v!==last)api(v).then(()=>last=v).catch(()=>{})},3000)}).catch(()=>{});
+}
 const PATCH=[
   // lobby: sai o JOGAR da esquerda; o amarelo abre todos os modos
   [`['▶ JOGAR',()=>showModes('main')],`,``],
   [`card.querySelector('#go').onclick=()=>$('rankBtn').click();`,`card.querySelector('#go').onclick=()=>showModes('main');`],
   // aimbot: poder do dono, desligado na ranqueada
-  [`['esp','◎ ESP']];`,`['esp','◎ ESP'],['aim','🎯 Aimbot']];`],
+  [`['esp','◎ ESP']];`,`['esp','◎ ESP'],['aim','🎯 Aimbot'],['fly','🕊 Voar']];`],
   [`const origin = camera.getWorldPosition(V()), dir = camera.getWorldDirection(V());`,
    `const origin = camera.getWorldPosition(V()), dir = camera.getWorldDirection(V()), bot = PW.aim && !ranked && !matched;
   if (bot) { let near = 45; [...actors, ...[...peers].filter(([id]) => !PWP.get(id)?.inv).map(x => x[1])].forEach(o => {
@@ -284,6 +325,7 @@ const PATCH=[
 ];
 function patchGame(html){
   for(const [a,b] of PATCH){if(!html.includes(a)){console.log('ajuste não encontrado:',a.slice(0,50));continue}html=html.replace(a,()=>b)}
+  {const end=html.lastIndexOf('</script>');html=html.slice(0,end)+'\n;('+clientMods+')();\n'+html.slice(end)}
   return html}
 function handle(c,m){
   if(m.t==='auth'){const n=who(m.token);if(!n)return send(c,{t:'denied'});
@@ -303,7 +345,7 @@ function handle(c,m){
   if(m.t==='rtc'){if(muted(c.name)&&m.d?.s)return;const to=[...c.rooms.keys()].flatMap(k=>[...rooms.get(k).members]).find(x=>x.id===m.to);return to&&send(to,{t:'rtc',from:c.id,d:m.d})}
   if(!c.rooms.has(r))return;const room=rooms.get(r);
   if(m.t==='leave')leave(c,r);
-  if(m.t==='pres'){if(m.d){delete m.d.pw;delete m.d.tag;if(Object.keys(c.pw||{}).length)m.d.pw=c.pw;m.d.tag=BADGE[roleOf(c.name)]}c.rooms.set(r,m.d);cast(r,{t:'p',r,peer:c.id,d:m.d},c)}
+  if(m.t==='pres'){if(m.d){if(!c.pw?.fly&&!c.pw?.jump&&m.d.y>1.5)m.d.y=1.5;delete m.d.pw;delete m.d.tag;if(Object.keys(c.pw||{}).length)m.d.pw=c.pw;m.d.tag=BADGE[roleOf(c.name)]}c.rooms.set(r,m.d);cast(r,{t:'p',r,peer:c.id,d:m.d},c)}
   if(m.t==='emit'&&!(muted(c.name)&&['chat','voice'].includes(m.topic))&&!(m.topic==='hit'&&[...room.members].some(x=>x.id===m.d?.target&&(x.pw?.god||x.pw?.inv))))cast(r,{t:'msg',r,topic:String(m.topic),data:m.d,peer:c.id});
   if(m.t==='start'&&!room.match&&(m.n===2||m.n===4)&&room.members.size===m.n*2){
     const roster=new Map([...room.members].map(x=>[x.name,x.rooms.get(r)?.tm===1?1:0]));
