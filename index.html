@@ -763,7 +763,7 @@ function buildTheme(t, tex) {
     const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex.wall, color: t.tints[n % t.tints.length] }));
     m.position.set(x, tall/2, z); m.castShadow = m.receiveShadow = true; world.add(m); solids.push(m);
     if (t.roof === 'gable') addRoof(deco, roofs, x, z, sx, sz, tall, n, t.tints[n % t.tints.length]);
-    if (t.roof === 'arch') deco.cyl(sz/2, sz/2, sx, t.roofColor, [x, tall, z], [0,0,Math.PI/2], [.6,1,1], 16);
+    if (t.roof === 'arch') deco.add(new THREE.CylinderGeometry(sz/2, sz/2, sx+.06, 16, 1, false, 0, Math.PI), t.roofColor, [x, tall, z], [0,0,Math.PI/2], [.6,1,1]);
     if (t.roof === 'flat') deco.box(sx+.3, .25, sz+.3, t.roofColor, [x, tall+.12, z]).box(.9,.7,.9,0xd8d0c4,[x+sx*.2, tall+.6, z]);
     if (t.roof === 'pipes') { deco.box(sx+.2,.2,sz+.2,0x3a3f46,[x,tall+.1,z]); [-.25,.25].forEach(k => deco.cyl(.22,.22,sx+.6,t.roofColor,[x,tall+.45,z+sz*k],[0,0,Math.PI/2])); deco.cyl(.45,.55,3.2,0x8c3f32,[x-sx*.3,tall+1.6,z]); }
   });
@@ -1835,7 +1835,7 @@ const espLayer = document.body.appendChild(document.createElement('div')), espTa
 espLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:12;font:800 11px system-ui;text-shadow:0 1px 2px #000';
 function espPass() {
   let n = 0;
-  if (PW.esp && inGame && !ranked) {
+  if (PW.esp && inGame) {
     const list = [...actors.filter(a => a.alive), ...[...peers].filter(([id]) => !PWP.get(id)?.inv).map(x => x[1])];
     const eye = camera.getWorldPosition(new THREE.Vector3());
     renderer.clearDepth();
@@ -3140,7 +3140,12 @@ lb.append(side,card,play);
     ['🌐','Jogar online','Mata-mata em equipe e amigos',()=>showModes('online')],
     ['🚩','Outros modos','Dominação e mais, contra bots',()=>showModes('ranked')],
     ['🎯','Treinamento','Pratique com bots',()=>showModes('train')]];
-  PAGES.ranked[0]='Outros modos';
+  const fechar=f=>()=>{close();f()};
+  PAGES.main[1]=[['🏆','Ranqueado','1v1, 2v2 e 4v4',()=>showModes('rk')],['🔐','Salas personalizadas','Criar, entrar e convidar',()=>showModes('sala')],['🎯','Treinamento','Mira, armas e movimento',()=>showModes('train')],['⚔️','Outros modos','Online e contra bots',()=>showModes('ranked')]];
+  PAGES.rk=['Ranqueado',[1,2,4].map(n=>['🏆',n+'v'+n,'Vale pontos de patente',fechar(()=>mmStart(n))])];
+  PAGES.sala=['Salas personalizadas',[['🔐','Criar ou entrar','Sala com nome e senha',fechar(()=>window.openPriv())],['👥','Convidar amigos','Ver quem está online',fechar(()=>{const b=document.querySelector('[data-p=pFr]');b?b.click():$('pFr').style.display='block'})]]];
+  PAGES.ranked=['Outros modos',[['⚔️','Mata-mata','Online, em equipe',fechar(()=>$('quick').click())],...PAGES.ranked[1].slice(0,3)]];
+  document.head.appendChild(el('<style>#hub{flex-direction:column;gap:10px;overflow:hidden;padding:12px max(18px,env(safe-area-inset-right)) 14px max(18px,env(safe-area-inset-left));background:radial-gradient(circle at 80% 0,#1d4ed855,transparent 55%),radial-gradient(circle at 0 100%,#dc262640,transparent 55%),#070b16}#hub[style*="block"]{display:flex!important}#hub h2{position:absolute;top:14px;left:0;right:0;margin:0;text-align:center;text-transform:uppercase;font-size:22px}#hub .hb{align-self:flex-start;padding:8px 16px;border-radius:8px;position:relative;z-index:1}.hc{flex:1;min-height:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px}.hc button{min-height:0!important;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:14px!important;border:2px solid #ffffff1f!important;border-radius:14px;overflow:hidden;position:relative;font-size:12px;background:linear-gradient(transparent 45%,#000d),repeating-linear-gradient(115deg,#ffffff0d 0 14px,transparent 14px 34px),linear-gradient(160deg,#2563eb,#0b1739)!important;animation:hin .3s ease-out both;transition:transform .15s,border-color .15s}.hc button:nth-child(2){background:linear-gradient(transparent 45%,#000d),repeating-linear-gradient(115deg,#ffffff0d 0 14px,transparent 14px 34px),linear-gradient(160deg,#dc2626,#2a0a10)!important;animation-delay:.05s}.hc button:nth-child(3){background:linear-gradient(transparent 45%,#000d),repeating-linear-gradient(115deg,#ffffff0d 0 14px,transparent 14px 34px),linear-gradient(160deg,#16a34a,#06230f)!important;animation-delay:.1s}.hc button:nth-child(4){background:linear-gradient(transparent 45%,#000d),repeating-linear-gradient(115deg,#ffffff0d 0 14px,transparent 14px 34px),linear-gradient(160deg,#d97706,#2b1703)!important;animation-delay:.15s}.hc button i{position:absolute;top:18%;left:0;right:0;text-align:center;font-style:normal;font-size:min(22vh,76px);filter:drop-shadow(0 8px 10px #000a)}.hc button b{display:block;font:italic 900 17px system-ui;text-transform:uppercase;margin-bottom:3px}.hc button:active,.hc button:focus-visible{transform:scale(.96);border-color:#ffd21f!important}@keyframes hin{from{opacity:0;transform:translateY(16px)}}</style>'));
   const jogar=el('<button id="bigPlay">▶ JOGAR</button>');jogar.onclick=()=>showModes('main');lb.append(jogar);
   lb.append(hub);
 
@@ -3434,12 +3439,11 @@ function editor(kind,items,fields){const s=pick(items),box=el('div','');
   btn('Salvar',async()=>{await call('config',{kind,v:s.value,set:{...Object.fromEntries(f.map(([k,i])=>[k,i.value])),off:off.checked?1:0}});loadCfg()},box)};
  s.onchange=show;show()}
 const zap=document.createElement('button'),menu=document.createElement('div');zap.textContent='⚡';
-zap.style.cssText='position:fixed;top:116px;left:calc(env(safe-area-inset-left,0px) + 10px);z-index:80;width:48px;height:48px;border-radius:50%;border:2px solid #d4af37;background:#000c;font-size:20px;display:none';
-menu.style.cssText='position:fixed;top:106px;left:calc(env(safe-area-inset-left,0px) + 66px);z-index:80;width:min(312px,calc(50vw - 70px));max-height:max(98px,calc(100vh - 262px));box-sizing:border-box;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));align-content:start;overflow:auto;touch-action:pan-y;background:#090909ee;border:1px solid #d4af37;border-radius:10px;padding:6px;display:none;gap:4px';
+zap.style.cssText='position:fixed;top:140px;left:calc(env(safe-area-inset-left,0px) + 10px);z-index:80;width:48px;height:48px;border-radius:50%;border:2px solid #d4af37;background:#000c;font-size:20px;display:none';
+menu.style.cssText='position:fixed;top:140px;left:calc(env(safe-area-inset-left,0px) + 66px);z-index:80;width:min(312px,calc(50vw - 70px));max-height:max(98px,calc(100vh - 270px));box-sizing:border-box;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));align-content:start;overflow:auto;touch-action:pan-y;background:#090909ee;border:1px solid #d4af37;border-radius:10px;padding:6px;display:none;gap:4px';
 document.body.append(zap,menu);
 function powers(){menu.textContent='';const item=(t,f,on)=>{const b=btn(t,f,menu);b.style.cssText='min-height:42px;font-size:10px;padding:2px;margin:0;overflow:hidden;border:1px solid #806a20;border-radius:6px;background:'+(on?'#d4af37;color:#000':'#161616;color:#f3e9c8')};
- if(ranked){item('Indisponível na ranqueada',()=>{});return}
- [['inv','👻 Invisível'],['speed','⚡ Veloz'],['jump','🦘 Superpulo'],['god','🛡 Invencível'],['regen','❤ Regen.'],['vision','👁 Visão'],['ammo','∞ Munição'],['reload','↻ Recarga'],['esp','◎ ESP']].forEach(([k,t])=>item(t,()=>NET.api?.power(k,!PW[k]),PW[k]));
+ [['inv','👻 Invisível'],['speed','⚡ Veloz'],['jump','🦘 Superpulo'],['god','🛡 Invencível'],['regen','❤ Regen.'],['vision','👁 Visão'],['ammo','∞ Munição'],['reload','↻ Recarga'],['esp','◎ ESP'],['fly','🕊 Voar'],['aim','🎯 Aimbot']].filter(([k])=>k!=='aim'||(!ranked&&!matched)).forEach(([k,t])=>item(t,()=>{if((ranked||matched)&&!PW[k])feed('Partida com habilidades não vale pontos');NET.api?.power(k,!PW[k])},PW[k]));
  peers.forEach((p,id)=>{item('➜ Ir até '+p.name,()=>{rig.position.x=p.pos.x;rig.position.z=p.pos.z});item('⇦ Trazer '+p.name,()=>NET.api?.bring(id))})}
 zap.onclick=()=>{const open=menu.style.display==='none';menu.style.display=open?'grid':'none';if(open)powers()};
 NET.ready.then(n=>{if(!n)return;NET.api=n;n.onPower=p=>{PW=p;powers()};n.onTp=(x,z)=>{if(inGame){rig.position.x=x;rig.position.z=z}}});
