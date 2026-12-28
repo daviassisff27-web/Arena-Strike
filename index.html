@@ -417,9 +417,11 @@ function path(from, to) {
 }
 
 // ---------- renderer & world ----------
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: cfg.q >= 3, // Alto e Ultra; vale ao reabrir o jogo
+  powerPreference: 'high-performance' });
 renderer.autoClear = false;
 renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false;
+if (cfg.q >= 2) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('view').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xcfeaff, 24, 110);
@@ -1757,7 +1759,7 @@ function hurtMe(dmg, by, killerPeer, byTeam) {
     me.alive = false; me.d++; career.d++; streak = 0; save(); me.respawnAt = performance.now() + 3000; healAt = 0; setAim(false); firing = false;
     $('deadBy').textContent = 'Eliminado por ' + by; $('dead').style.display = 'flex';
     if (killerPeer) send('kill', { killer:killerPeer, kn:by, vn:me.name });
-    else { botScore[byTeam]++; botKill(by); feed(by + ' eliminou você'); }
+    else { botScore[byTeam]++; botKill(by); feed(by + ' eliminou você'); if (matched?.mix && !matched.host) send('kill', { killer:null, kn:by, vn:me.name, bt:byTeam }); }
   }
   ui(); presence();
 }
@@ -1967,12 +1969,21 @@ function bind(r) {
   });
   r.on('bots', m => { const d = m.data; if (m.sameTab || !matched?.mix || matched.host || !d) return; botSeen = performance.now(); matched.hostPeer = m.peer; botScore = d.s.slice(0,2);
     d.a.forEach(([x,z,ry,hp,al,k,dd], i) => { const b = actors[i]; if (!b) return; const to = V(x,0,z); b.mv = b.to && b.to.distanceTo(to) > .05; if (!b.to || !b.alive) b.pos.copy(to); b.to = to; b.mesh.rotation.y = ry; if (b.hp !== hp) b.tag.userData.draw(hp); b.hp = hp; b.alive = !!al; b.k = k; b.d = dd; }); ui(); });
-  r.on('hb', m => { const d = m.data; if (!m.sameTab && matched?.mix && matched.host && d && actors[d.i]) hurtBot(actors[d.i], clamp(num(d.dmg),0,100), String(d.by).slice(0,14), d.t ? 1 : 0); });
+  r.on('hb', m => { const d = m.data; if (m.sameTab || !matched?.mix || !matched.host || !d || !actors[d.i]) return;
+    const b = actors[d.i], alive = b.alive;
+    hurtBot(b, clamp(num(d.dmg),0,100), String(d.by).slice(0,14), d.t ? 1 : 0);
+    if (alive && !b.alive) send('kill', { killer:m.peer, kn:String(d.by).slice(0,14), vn:b.name, bot:1 });
+  });
   r.on('bhit', m => { const d = m.data; if (!m.sameTab && matched?.mix && d && d.target === myPeer) hurtMe(clamp(num(d.dmg),0,20), String(d.by).slice(0,14), null, d.t ? 1 : 0); });
   r.on('kill', m => {
     const d = m.data;
     if (!d) return;
-    feed(String(d.kn).slice(0,14) + ' eliminou ' + String(d.vn).slice(0,14));
+    if (matched?.mix && matched.host && !d.bot) {
+      if (d.bt !== undefined) { botScore[d.bt ? 1 : 0]++; botKill(String(d.kn)); }
+      else { const t = d.killer === myPeer ? me.team : peers.get(d.killer)?.team; if (t !== undefined) botScore[t]++; }
+    }
+    // quem já mostrou o aviso na própria tela não mostra de novo
+    if (!(m.sameTab && (d.bot || d.bt !== undefined))) feed(String(d.kn).slice(0,14) + ' eliminou ' + String(d.vn).slice(0,14));
     if (d.killer === myPeer) { me.k++; ui(); presence(); killNotice(String(d.vn).slice(0,14)); }
   });
   r.on('end', m => { const d = m.data; if (!matched && !m.sameTab && peers.has(m.peer) && d && d.rd === round) nextMatch(clamp(num(d.a),0,99), clamp(num(d.b),0,99), performance.now()); });
