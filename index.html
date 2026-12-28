@@ -924,7 +924,11 @@ const HELD = { scar:{ muzzle:1.06 }, ump:{ muzzle:.84 }, deagle:{ muzzle:.74, pi
 
 function heldWeapon(kind) {
   const k = kit(), pump = kit(), H = Math.PI/2, black = 0x1c1f24, steel = 0x3a414b, tan = 0x8a7650, wood = 0x8a4f26;
-  if (kind === 'ump') {
+  if (PARTS[kind]) {
+    const cores = [black, wood, 0x4b6340, 0xb89a62];
+    PARTS[kind].forEach(([w,h,d,y,z,c,rx=0]) => { if (w === h && d > w*2) k.cyl(w/2,w/2,d,cores[c],[0,y,.51-z],[H,0,0]); else k.box(w,h,d,cores[c],[0,y,.51-z],[-rx,0,0]); });
+    k.box(.04,.1,.05,black,[0,-.12,.36],[-.3,0,0]);
+  } else if (kind === 'ump') {
     k.box(.075,.12,.32,black,[0,-.035,.47]).box(.05,.04,.2,steel,[0,.04,.46]).cyl(.022,.022,.14,steel,[0,-.025,.72],[H,0,0])
       .box(.045,.24,.065,steel,[0,-.19,.56]).box(.045,.11,.05,black,[0,-.13,.36],[.3,0,0]).box(.03,.04,.2,black,[0,-.01,.22])
       .box(.04,.13,.04,black,[0,-.05,.12]).box(.02,.04,.03,black,[0,.08,.55]);
@@ -954,7 +958,7 @@ function heldMat(sk) {
 function setHeld(g, kind, sk=g.userData.sk) {
   if (!SKINS[sk]) sk = 0;
   const u = g.userData;
-  if (!HELD[kind]) kind = 'scar';
+  if (!HELD[kind] && PARTS[kind]) HELD[kind] = { muzzle: Math.max(...PARTS[kind].map(([w,h,d,y,z]) => .51 - z + d/2)) }; if (!HELD[kind]) kind = 'scar';
   if (u.gun === kind && u.sk === sk) return;
   u.gun = kind; u.sk = sk;
   const C = u.C, P = HELD[kind];
@@ -2653,7 +2657,7 @@ document.querySelector('[data-p=pBox]').addEventListener('click', () => { inv = 
 boxBadge();
 const mark = (id, b) => [...$(id).children].forEach(x => x.classList.toggle('sel', x === b));
 $('chAnim').onclick = e => { const b = e.target.closest('button'); if (b) { pose = b.dataset.a; poseT = 0; mark('chAnim', b); } };
-$('chGun').onclick = e => { const b = e.target.closest('button'); if (b) { showGun = b.dataset.g; cfg.view = PARTS[showGun] ? showGun : 'hero'; if (PARTS[showGun]) gunSeg.querySelector(`[data-v=${showGun}]`).click(); refresh(); mark('chGun', b); } };
+$('chGun').onclick = e => { const b = e.target.closest('button'); if (b) { showGun = b.dataset.g; cfg.view = 'hero'; if (PARTS[showGun]) gunSeg.querySelector(`[data-v=${showGun}]`).click(); refresh(); mark('chGun', b); } };
 $('pSkins').addEventListener('pointerdown', e => { if (e.target === $('pSkins')) { dragX = e.clientX; $('pSkins').setPointerCapture(e.pointerId); } });
 $('pSkins').addEventListener('pointermove', e => { if (dragX !== null) { spin += (e.clientX-dragX)*.012; dragX = e.clientX; } });
 ['pointerup','pointercancel'].forEach(n => $('pSkins').addEventListener(n, () => dragX = null));
@@ -3242,6 +3246,30 @@ function loop() {
 refresh(); applyHud(); resize();
 loop();
 
+// ---------- telas separadas e coleção ----------
+document.head.appendChild(document.createElement('style')).textContent = '#invTabs,#chGun,#chGun+div{display:none!important}';
+if ($('chGun').previousElementSibling) $('chGun').previousElementSibling.style.display = 'none';
+function openCol() {
+  document.getElementById('colecao')?.remove(); inv = loadInv();
+  const el = document.body.appendChild(document.createElement('div')); el.id = 'colecao';
+  el.style.cssText = 'position:fixed;inset:0;z-index:60;overflow:auto;touch-action:pan-y;background:linear-gradient(#0b1026,#03050c);color:#fff;font:14px system-ui;padding:12px';
+  const add = (tag, txt, css, to=el) => { const e = document.createElement(tag); e.textContent = txt; e.style.cssText = css || ''; to.appendChild(e); return e; };
+  add('button','← Voltar','padding:12px 18px;background:#111a2b;color:#fff;border:1px solid #148cff').onclick = () => el.remove();
+  add('h2','MINHA COLEÇÃO','text-align:center;font-style:italic');
+  [['Personagens','ch',CHARS],['Skins de arma','sk',SKINS]].forEach(([title,type,list]) => {
+    add('h3', title + ' · ' + list.filter((x,i) => inv[type].includes(i)).length + '/' + list.length, 'margin:12px 0 6px');
+    const grid = add('div','','display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px');
+    list.forEach((x,i) => {
+      const own = inv[type].includes(i), on = +cfg[type] === i;
+      const b = add('button','','padding:8px;min-height:84px;border-radius:10px;background:#111a2b;color:#fff;border:2px solid ' + (on ? '#ffd21f' : RARITY[x.rar]) + (own ? '' : ';opacity:.4'), grid);
+      if (type === 'ch') { try { const img = add('img','','width:56px;height:60px;object-fit:cover;border-radius:8px',b); img.src = window.retrato(i); } catch(e) {} }
+      else { const pic = add('i','','display:block;height:40px;border-radius:6px;background:linear-gradient(120deg,#2b2f36,#8e98a6)',b); try { if (i) pic.style.background = 'url(' + skinArt(i).map.image.toDataURL() + ') center/cover'; } catch(e) {} }
+      add('div', (own ? '' : '🔒 ') + x.name, 'font-weight:800', b);
+      add('div', on ? 'EQUIPADO ✓' : x.rar, 'font-size:11px;color:' + RARITY[x.rar], b);
+      b.onclick = () => { if (!own || on) return; equip(type, i); openCol(); };
+    });
+  });
+}
 // ---------- visual novo do lobby ----------
 {
 const el=(h)=>{const t=document.createElement('template');t.innerHTML=h;return t.content.firstChild};
@@ -3253,7 +3281,7 @@ const box=play.firstChild, back=box.firstChild;
 box.prepend(lb.querySelector('.right'),lb.querySelector('.left'));back.onclick=()=>play.style.display='none';
 const side=el('<nav id="side"></nav>');
 const inventory=t=>{document.querySelector('[data-p=pSkins]').click();if(t)document.querySelector('[data-t='+t+']').click()};
-[['👤 PERSONAGENS',()=>inventory()],['🔫 ARMAS',()=>inventory('tabSk')],['🎒 COLEÇÃO',()=>inventory()],['📦 CAIXAS',()=>$('boxBtn').click()],['📊 RANKING',()=>$('rankBtn').click()]]
+[['👤 PERSONAGENS',()=>inventory()],['🔫 ARMAS',()=>inventory('tabSk')],['🎒 COLEÇÃO',()=>openCol()],['📦 CAIXAS',()=>$('boxBtn').click()],['📊 RANKING',()=>$('rankBtn').click()]]
 .forEach(([n,f])=>{const b=el('<button>'+n+'</button>');b.onclick=f;side.appendChild(b)});
 const card=el('<div id="card"><b>PARTIDA RANQUEADA</b><div id="cr"></div><small style="clear:both">Mapa aleatório</small><canvas></canvas><button id="go">JOGAR ▶</button></div>');
 lb.append(side,card,play);
@@ -3534,6 +3562,7 @@ function portrait(i) {
   av.traverse(o => o.isMesh && o.geometry.dispose());
   return url;
 }
+window.retrato = portrait;
 // a arma equipada, de lado e sem as mãos, pintada com a skin
 function gunShot(i) {
   const own = ['scar','ump','deagle','doze'].includes(picks.gun), m = own ? buildGunModel(picks.gun, true) : gunModels[picks.gun].clone(), hands = [];
