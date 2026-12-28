@@ -52,23 +52,18 @@ async function rtc(from,d){
 }
 const NET=window.NET={
   ready:new Promise(r=>done=r),onRank:null,
-  join:(name,want)=>new Promise(ok=>{
+  join:name=>new Promise(ok=>{
     const R={mine:{},others:new Map(),on:{},watch:new Set()};rooms.set(name,R);
     R.api={name,presence:async d=>{R.mine={...R.mine,...d};for(const k in d)if(d[k]===null)delete R.mine[k];send({t:'pres',r:name,d:R.mine})},peers:()=>list(R),emit:async(topic,d)=>{send({t:'emit',r:name,topic,d})},
       on:(t,f)=>{(R.on[t]||=[]).push(f)},onPeers:f=>{R.watch.add(f);setTimeout(()=>f({peers:list(R),joined:[],left:[],updated:[]}));return()=>R.watch.delete(f)},leave:async()=>{rooms.delete(name);send({t:'leave',r:name});if(!name.startsWith('mm-'))[...pcs.keys()].forEach(drop)}};
-    R.ok=ok;send({t:'join',r:name,want});
+    R.ok=ok;send({t:'join',r:name});
   }),
-  // mapa da próxima rodada: o primeiro pedido define e todos da sala recebem o mesmo
-  roundMap:(room,n,want)=>new Promise(ok=>{const R=rooms.get(room.name);if(!R)return ok(null);
-    (R.maps||={})[n]=ok;send({t:'map',r:room.name,n,want});setTimeout(()=>ok(null),4000)}),
   start:(room,n)=>send({t:'start',r:room.name,n}),
   result:(room,a,b,k,d)=>send({t:'result',r:room.name,a,b,k,d}),
   botStart:n=>send({t:'botstart',n}),
   botResult:(a,b,tm,k,d)=>send({t:'botresult',a,b,tm,k,d}),
   voice(team){[...pcs.keys()].filter(p=>!team.includes(p)).forEach(drop);
     team.filter(p=>!pcs.has(p)&&id<p).forEach(async p=>{const {pc}=peer(p),t=pc.addTransceiver('audio',{direction:'sendrecv'});await t.sender.replaceTrack(track);await pc.setLocalDescription();send({t:'rtc',to:p,d:{s:pc.localDescription}})})},
-  power:(k,on)=>send({t:'power',k,on}),
-  bring:peer=>send({t:'bring',peer}),
   mic(t){track=t;pcs.forEach(e=>e.pc.getTransceivers()[0]?.sender.replaceTrack(t))}
 };
 function connect(token){
@@ -76,21 +71,15 @@ function connect(token){
   ws=new WebSocket(location.origin.replace(/^http/,'ws')+'/ws');
   ws.onopen=()=>send({t:'auth',token});
   setInterval(()=>send({t:'ping'}),10000);
-  let why='';ws.onclose=()=>{box.style.display='flex';msg.textContent=why||'Conexão perdida. Feche e abra o jogo.'};
+  ws.onclose=()=>{box.style.display='flex';msg.textContent='Conexão perdida. Feche e abra o jogo.'};
   ws.onmessage=v=>{const m=JSON.parse(v.data),R=rooms.get(m.r);
     if(m.t==='denied'){localStorage.removeItem('arena_token');location.reload()}
     if(m.t==='hello'){NET.uid=m.uid;id=m.id;ice=m.ice;box.style.display='none';const n=document.getElementById('nick');n.value=m.name;n.readOnly=true;NET.onRank?.(m.pts);done(NET)}
     if(m.t==='rank')NET.onRank?.(m.pts,m.delta,m.won);
     if(m.t==='rtc')rtc(m.from,m.d).catch(console.warn);
-    if(m.t==='kick')why=m.why;
-    if(m.t==='closed'){alert('A sala foi encerrada pela administração.');location.reload()}
-    if(m.t==='pw')NET.onPower?.(m.pw);
-    if(m.t==='tp')NET.onTp?.(m.x,m.z);
-    if(m.t==='mute')drop(m.peer);
     if(m.t==='ann')alert('📢 '+m.text);
     if(!R)return;
-    if(m.t==='joined'){m.list.forEach(x=>R.others.set(x.peer,x.presence));if(m.map!=null)R.api.map=m.map;R.ok(R.api)}
-    if(m.t==='map')R.maps?.[m.n]?.(m.map);
+    if(m.t==='joined'){m.list.forEach(x=>R.others.set(x.peer,x.presence));R.ok(R.api)}
     if(m.t==='p')R.others.set(m.peer,m.d);
     if(m.t==='gone')R.others.delete(m.peer);
     if(m.t==='p'||m.t==='gone')notify(R);
