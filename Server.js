@@ -89,7 +89,13 @@ async function shopApi(q,url,me,out){
   const boss=bossRec()||u;
   if(d.do){
     const a=String(d.do),deny=()=>out(403,{error:'Sem permissão.'});
-    if(a==='perms'||a==='rank'?!own:!can({unban:'ban',unmute:'mute',reward:'bonus',giveall:'give',take:'give',restore:'rank'}[a]||a)||(['giveall','take','restore'].includes(a)&&!own))return deny();
+    if(a==='perms'||a==='rank'?!own:!can({unban:'ban',unmute:'mute',reward:'bonus',giveall:'give',take:'give',restore:'rank',heal:'tp',bring:'tp',goto:'tp'}[a]||a)||(['giveall','take','restore'].includes(a)&&!own))return deny();
+    if(['heal','bring','goto'].includes(a)){   // só o dono, e nunca em ranqueada
+      if(!own)return deny();const me_=clients.get(me),x=n&&clients.get(n),ranked=c=>[...c.rooms.keys()].some(k=>rooms.get(k)?.match&&!rooms.get(k).match.done);
+      if(!x)return out(404,{error:'Jogador offline.'});if(ranked(x)||(me_&&ranked(me_)))return out(409,{error:'Não funciona na ranqueada.'});
+      if(a==='heal')send(x,{t:'heal'});else{const room=me_&&[...me_.rooms.keys()].find(k=>x.rooms.has(k));
+        const from=a==='bring'?me_:x,to=a==='bring'?x:me_,p=room&&from.rooms.get(room);if(!p||!Number.isFinite(+p.x))return out(409,{error:'Os dois precisam estar na mesma partida.'});send(to,{t:'tp',x:+p.x,z:+p.z})}
+      boss.log=[new Date().toISOString().slice(0,16)+' '+me+': '+a+' '+n,...(boss.log||[])].slice(0,200);await save();return out(200,{ok:true})}
     if(a==='announce')clients.forEach(c=>send(c,{t:'ann',text:String(d.v).slice(0,120)}));
     else if(a==='bonus'){const x=Number(d.v),h=Number(d.h);if(!(x>=1&&x<=3&&h>0&&h<=168))return out(400,{error:'Bônus de 1 a 3, até 168 horas.'});boss.bonus={x,until:Date.now()+h*36e5}}
     else if(a==='perms'){if(!Object.hasOwn(DEF,d.v)||d.v==='dono')return out(400,{error:'Cargo inválido.'});(boss.roles||={})[d.v]=PERMS.filter(p=>(Array.isArray(d.perms)?d.perms:[]).includes(p))}
@@ -249,6 +255,7 @@ const RANKING=`function openRank() {
 }`;
 // a conexão volta sozinha e entra de novo nas salas
 function patchNet(js){
+  js=js.replace("if(m.t==='hello'){",()=>"if(m.t==='heal'){window.ownerHeal&&window.ownerHeal();return}if(m.t==='hello'){");
   return js.replace(/ws\.onclose=[^\n]*/,()=>"ws.onclose=()=>{box.style.display='flex';msg.textContent='Reconectando...';setTimeout(()=>connect(token),2000)};")
     .replace("if(m.t==='hello'){",()=>"window.flyOff=()=>send({t:'power',k:'fly',on:false});"+"if(m.t==='hello'){rooms.forEach((R,k)=>{R.others.clear();send({t:'join',r:k});if(R.mine)send({t:'pres',r:k,d:R.mine})});")}
 // ---- código extra do jogo: tela cheia, voo e equipamento salvo na conta ----
@@ -352,9 +359,58 @@ PATCH.push(
       const roof = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: t.roofColor, side: THREE.DoubleSide })); roof.position.set(x, tall+.01, z); roof.castShadow = true; world.add(roof); }`],
   [`sun.shadow.bias = -.0006; sun.shadow.normalBias = .03;`, `sun.shadow.bias = -.001; sun.shadow.normalBias = .09;`]
 );
+PATCH.push(
+  // tira os botões de gráficos de dentro do inventário
+  [`first.parentNode.parentNode.insertBefore(row, first.parentNode); mark();`, ``],
+  // voando, a câmera fica em 1ª pessoa
+  [`if (!tpsOn || aiming || !me.alive) return false;`, `if (!tpsOn || aiming || !me.alive || (typeof PW !== 'undefined' && PW.fly)) return false;`]
+);
+// ---- console de comandos do dono (a permissão é conferida no servidor, em /api/admin) ----
+function ownerConsole(){
+  const call=async d=>{const r=await fetch('/api/admin',{method:'POST',headers:{Authorization:'Bearer '+localStorage.getItem('arena_token')},body:JSON.stringify(d)}),j=await r.json();if(!r.ok)throw Error(j.error||'Erro '+r.status);return j};
+  const HELP='/jogadores [nome] · /info ID · /itens\n/ban ID motivo · /unban ID · /kick ID motivo · /mute ID horas · /unmute ID\n/givegold ID qtd · /removegold ID qtd\n/giveitem ID item · /removeitem ID item · /giveall ID\n/setpoints ID n · /addpoints ID n · /removepoints ID n\n/cargo ID subdono|admin|mod|vip|inf|dono|nenhum\n/setrank ID bronze|prata|ouro|platina|diamante|lendario [1-3]\n/heal ID · /teleport ID (traz até você) · /ir ID\n/aviso texto · /recompensa ouro (todos)';
+  async function run(line){
+    const [c,...a]=line.trim().split(/\s+/),cmd=c.toLowerCase().replace(/^\//,''),id=a[0],rest=a.slice(1).join(' ');
+    if(cmd==='ajuda')return HELP;
+    if(cmd==='itens')return (await call({})).items.join(', ');
+    if(cmd==='jogadores')return (await call({})).players.filter(p=>p.name.includes(a.join(' ').toLowerCase())).map(p=>p.id+' '+p.name+(p.online?' ●':'')+(p.banned?' (banido)':'')+(p.role?' ['+p.role+']':'')).join('\n')||'Ninguém encontrado.';
+    if(cmd==='aviso'){await call({do:'announce',v:a.join(' ')});return 'Aviso enviado.'}
+    if(cmd==='recompensa'){await call({do:'reward',v:+id});return 'Recompensa enviada a todos.'}
+    if(!/^\d{9}$/.test(id||''))return 'Informe o ID de 9 números (/jogadores). Comandos: /ajuda';
+    const p=(await call({id})).player;if(!p)return 'Jogador não encontrado.';
+    if(cmd==='info')return p.name+' · ouro '+p.gold+' · pontos '+(p.pts??1000)+' · '+(p.w||0)+'V/'+(p.l||0)+'D'+(p.banned?' · BANIDO':'')+(p.role?' · '+p.role:'')+'\nItens: '+(p.items.join(', ')||'nenhum');
+    if(cmd==='heal'){await call({do:'heal',id});return p.name+' curado.'}
+    if(cmd==='teleport'||cmd==='ir'){await call({do:cmd==='ir'?'goto':'bring',id});return 'Teleporte enviado.'}
+    if(cmd==='setrank'){const t=['bronze','prata','ouro','platina','diamante','lendario'].indexOf((a[1]||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''));
+      if(t<0)return 'Patentes: bronze, prata, ouro, platina, diamante, lendario. Lenda Suprema é automática (top 100 com 2500+).';
+      const v=1000+t*300+(t<5?(Math.min(3,Math.max(1,+a[2]||1))-1)*100:0);if(!confirm('Mudar '+p.name+' para '+v+' pontos?'))return 'Cancelado.';
+      await call({do:'rank',v,id});return p.name+' agora tem '+v+' pontos.'}
+    const n=Math.abs(Math.trunc(+a[1])),num=()=>{if(a[1]===undefined||!Number.isFinite(n))throw Error('Informe o número.');return n};
+    const d={ban:()=>({do:'ban',v:rest}),unban:()=>({do:'unban'}),kick:()=>({do:'kick',v:rest}),mute:()=>({do:'mute',h:+a[1]||1}),unmute:()=>({do:'unmute'}),
+      givegold:()=>({do:'gold',v:num()}),removegold:()=>({do:'gold',v:-num()}),giveitem:()=>({do:'give',v:a[1]}),removeitem:()=>({do:'take',v:a[1]}),giveall:()=>({do:'giveall'}),
+      setpoints:()=>({do:'rank',v:num()}),addpoints:()=>({do:'rank',v:Math.min(100000,(p.pts??1000)+num())}),removepoints:()=>({do:'rank',v:Math.max(0,(p.pts??1000)-num())}),
+      cargo:()=>({do:'role',v:a[1]==='subdono'?'sub':a[1]==='nenhum'?'':a[1]})}[cmd];
+    if(!d)return 'Comando desconhecido. Use /ajuda';
+    if(cmd==='cargo'&&!['subdono','sub','admin','mod','vip','inf','dono','nenhum'].includes(a[1]))return 'Cargo inválido.';
+    const body=d();
+    if(['ban','kick','removeitem','removegold','cargo','setpoints','removepoints','giveall'].includes(cmd)&&!confirm(cmd+' em '+p.name+'?'))return 'Cancelado.';
+    await call({...body,id});return 'Feito: '+cmd+' em '+p.name;
+  }
+  window.ownerCmd=run;if(typeof NET!=='undefined'&&!NET.onTp)NET.onTp=(x,z)=>{rig.position.x=x;rig.position.z=z};window.ownerHeal=()=>{if(me.alive)me.hp=100};
+  const el=(t,css,to)=>{const e=document.createElement(t);e.style.cssText=css;to.appendChild(e);return e};
+  const open=el('button','display:none;position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:60;padding:8px;background:#ffd21f;border:0;border-radius:8px;font-weight:900',document.body);open.textContent='>_ Console';
+  const box=el('div','display:none;position:fixed;inset:0;z-index:61;background:#050a16f5;color:#fff;padding:12px;flex-direction:column;gap:8px;font:14px monospace',document.body);
+  const out=el('div','flex:1;overflow:auto;white-space:pre-wrap;user-select:text',box),inp=el('input','padding:12px;font-size:16px',box),list=el('datalist','',box);
+  list.id='cmds';inp.setAttribute('list','cmds');inp.placeholder='/ajuda';HELP.match(/\/\w+/g).forEach(c=>{el('option','',list).value=c+' '});
+  const go=async()=>{const v=inp.value.trim();if(!v)return;inp.value='';let r;try{r=await run(v)}catch(e){r='Erro: '+e.message}out.textContent+='> '+v+'\n'+r+'\n\n';out.scrollTop=out.scrollHeight};
+  inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')go()});
+  const b=(t,f)=>{const x=el('button','padding:12px;font-weight:900',box);x.textContent=t;x.onclick=f};b('Executar',go);b('Fechar',()=>box.style.display='none');
+  open.onclick=()=>box.style.display='flex';
+  setInterval(async()=>{let own=false;if(localStorage.getItem('arena_token'))try{own=(await call({})).role==='owner'}catch{}open.style.display=own?'block':'none';if(!own)box.style.display='none'},4000);
+}
 function patchGame(html){
   for(const [a,b] of PATCH){if(!html.includes(a)){console.log('ajuste não encontrado:',a.slice(0,50));continue}html=html.replace(a,()=>b)}
-  {const end=html.lastIndexOf('</script>');html=html.slice(0,end)+'\n;('+clientMods+')();\n'+html.slice(end)}
+  {const end=html.lastIndexOf('</script>');html=html.slice(0,end)+'\n;('+clientMods+')();\n;('+ownerConsole+')();\n'+html.slice(end)}
   return html}
 function handle(c,m){
   if(m.t==='auth'){const n=who(m.token);if(!n)return send(c,{t:'denied'});
