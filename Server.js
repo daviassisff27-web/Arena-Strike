@@ -342,6 +342,16 @@ const PATCH=[
   [`u.pump = w.pump;`,`u.pump = w.pump; if (w.pump) paintSkin(w.pump, sk);`],
   [`Servidor disponível ✔ · v13`,`Servidor disponível ✔ · v15`]
 ];
+// ---- correções dos mapas (se um trecho já estiver corrigido no index.html, o ajuste é só ignorado) ----
+PATCH.push(
+  [`if (gfx === 'bonito') world.add(ground);`, `world.add(ground);`],
+  [`PlaneGeometry(W*S+120, H*S+120), new THREE.MeshLambertMaterial({ color: 0x3f8a2a }));`, `PlaneGeometry(W*S+440, H*S+440), new THREE.MeshLambertMaterial({ color: THEMES[mapId] ? THEMES[mapId].ground : 0x3f8a2a }));`],
+  [`o.position.set(Math.cos(a)*(W*S/2+rnd(4,9)), 0, Math.sin(a)*(H*S/2+rnd(4,9)));`, `const k = 1/Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+    o.position.set(Math.cos(a)*k*(W*S/2+rnd(4,9)), 0, Math.sin(a)*k*(H*S/2+rnd(4,9)));`],
+  [`if (t.roof === 'arch') deco.cyl(sz/2, sz/2, sx, t.roofColor, [x, tall, z], [0,0,Math.PI/2], [.6,1,1], 16);`, `if (t.roof === 'arch') { const g = new THREE.CylinderGeometry(sz/2+.07, sz/2+.07, sx+.14, 16, 1, false, 0, Math.PI); g.rotateZ(Math.PI/2); g.scale(1,.6,1);
+      const roof = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: t.roofColor, side: THREE.DoubleSide })); roof.position.set(x, tall+.01, z); roof.castShadow = true; world.add(roof); }`],
+  [`sun.shadow.bias = -.0006; sun.shadow.normalBias = .03;`, `sun.shadow.bias = -.001; sun.shadow.normalBias = .09;`]
+);
 function patchGame(html){
   for(const [a,b] of PATCH){if(!html.includes(a)){console.log('ajuste não encontrado:',a.slice(0,50));continue}html=html.replace(a,()=>b)}
   {const end=html.lastIndexOf('</script>');html=html.slice(0,end)+'\n;('+clientMods+')();\n'+html.slice(end)}
@@ -351,7 +361,7 @@ function handle(c,m){
     const old=clients.get(n);if(old&&old!==c)old.sock.destroy();c.name=n;clients.set(n,c);return send(c,{t:'hello',uid:ensureUid(n),id:c.id,name:n,pts:user(n).pts,ice:ICE})}
   if(!c.name)return;
   if(['leave','result','botresult'].includes(m.t)&&c.pw?.fly){delete c.pw.fly;send(c,{t:'pw',pw:c.pw})}
-  if(m.t==='botstart'){c.bot=Object.keys(c.pw||{}).length?null:{at:Date.now()};return}
+  if(m.t==='botstart'){if(Object.keys(c.pw||{}).length){c.pw={};send(c,{t:'pw',pw:c.pw})}c.bot={at:Date.now()};return} // ranqueada começa sem poderes
   if(m.t==='power'){if(roleOf(c.name)!=='owner'||!POW.includes(m.k))return;
     if(m.on&&[...c.rooms.keys()].some(k=>rooms.get(k)?.match&&!rooms.get(k).match.done))return;
     c.pw||={};if(m.on){c.pw[m.k]=1;c.bot=null}else delete c.pw[m.k];return send(c,{t:'pw',pw:c.pw})}
