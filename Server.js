@@ -16,7 +16,7 @@ const RANK={owner:5,sub:4,admin:3,mod:2,vip:0,inf:0},BADGE={owner:'👑',sub:'�
 const DEF={sub:PERMS,admin:['ban','kick','mute','tp','rooms'],mod:['ban','kick','mute'],vip:[],inf:[]};
 const rolePerms=r=>r==='owner'?PERMS:bossRec()?.roles?.[r]||DEF[r]||[];
 const muted=n=>(db[n]?.mutedUntil||0)>Date.now();
-const POW=['inv','speed','jump','god','regen','vision','ammo'];
+const POW=['inv','speed','jump','god','regen','vision','ammo','reload','esp'];
 const cfg=()=>bossRec()?.cfg||{shop:{},guns:{},maps:{},modes:{}};
 const bossRec=()=>Object.values(db).find(x=>E.OWNER_UID&&x.uid===E.OWNER_UID);
 function kick(n,why){const c=clients.get(n);if(!c)return;send(c,{t:'kick',why});clients.delete(n);setTimeout(()=>c.sock.destroy(),300)}
@@ -49,7 +49,7 @@ async function shopApi(q,url,me,out){
   const boss=bossRec()||u;
   if(d.do){
     const a=String(d.do),deny=()=>out(403,{error:'Sem permissão.'});
-    if(a==='perms'?!own:!can({unban:'ban',unmute:'mute',reward:'bonus'}[a]||a))return deny();
+    if(a==='perms'||a==='rank'?!own:!can({unban:'ban',unmute:'mute',reward:'bonus'}[a]||a))return deny();
     if(a==='announce')clients.forEach(c=>send(c,{t:'ann',text:String(d.v).slice(0,120)}));
     else if(a==='bonus'){const x=Number(d.v),h=Number(d.h);if(!(x>=1&&x<=3&&h>0&&h<=168))return out(400,{error:'Bônus de 1 a 3, até 168 horas.'});boss.bonus={x,until:Date.now()+h*36e5}}
     else if(a==='perms'){if(!Object.hasOwn(DEF,d.v))return out(400,{error:'Cargo inválido.'});(boss.roles||={})[d.v]=PERMS.filter(p=>(Array.isArray(d.perms)?d.perms:[]).includes(p))}
@@ -64,7 +64,7 @@ async function shopApi(q,url,me,out){
       if(!own&&[...r.members].some(c=>roleOf(c.name)))return deny();
       if(r.match)r.match.done=true;[...r.members].forEach(c=>{send(c,{t:'closed'});leave(c,String(d.v))})}
     else{
-      if(!['ban','unban','kick','gold','give','role','mute','unmute'].includes(a))return out(400,{error:'Ação inválida.'});
+      if(!['ban','unban','kick','gold','give','role','mute','unmute','rank'].includes(a))return out(400,{error:'Ação inválida.'});
       if(!n)return out(404,{error:'Jogador não encontrado.'});
       const t=db[n],tr=roleOf(n);
       if((tr==='owner'&&!(own&&['gold','give'].includes(a)))||(n!==me&&(RANK[tr]||0)>=RANK[role])||(n===me&&!own))return deny();
@@ -73,6 +73,7 @@ async function shopApi(q,url,me,out){
       else if(a==='role'){const nr=Object.hasOwn(DEF,d.v)?d.v:'';if(!own&&(RANK[nr]>=RANK[role]||rolePerms(nr).some(p=>!can(p))))return deny();t.role=nr}
       else if(a==='mute'){const h=Math.max(.1,Math.min(720,Number(d.h)||1));t.mutedUntil=Date.now()+h*36e5;const c=clients.get(n);c?.rooms.forEach((_,r)=>cast(r,{t:'mute',peer:c.id},c))}
       else if(a==='unmute')t.mutedUntil=0
+      else if(a==='rank'){const v=Number(d.v);if(d.v===''||!Number.isInteger(v)||v<0||v>100000)return out(400,{error:'Pontos de 0 a 100000.'});t.pts=v;t.season=season();const c=clients.get(n);if(c)send(c,{t:'rank',pts:v})}
       else if(a==='ban'){const h=Math.max(0,Math.min(87600,Number(d.h)||0));t.banned=true;t.banUntil=h?Date.now()+h*36e5:0;t.banReason=String(d.v||'').slice(0,100);kick(n,'Você foi banido. '+t.banReason)}
       else if(a==='unban'){t.banned=false;t.banUntil=0;t.banReason=''}
       else kick(n,'Você foi expulso. '+String(d.v||'').slice(0,100))}
