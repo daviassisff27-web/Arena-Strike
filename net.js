@@ -2,12 +2,37 @@
 (()=>{
 let ws,id,ice,done,track=null;const rooms=new Map(),pcs=new Map();
 const send=o=>ws?.readyState===1&&ws.send(JSON.stringify(o));
-const box=document.createElement('div');
-box.style.cssText='position:fixed;inset:0;z-index:100;overflow:auto;background:#0d1d3d;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px';
-box.innerHTML='<b>Arena Strike 3D</b><input type="text" placeholder="Nome de jogador" maxlength="14" style="max-width:280px"><input type="password" placeholder="Senha (6 ou mais)" style="max-width:280px"><div><button>Entrar</button> <button>Criar conta</button> <button>Jogar offline</button></div><span></span>';
+const css=document.createElement('style');css.textContent=`
+#auth{position:fixed;inset:0;z-index:100;overflow:auto;display:flex;padding:14px;color:#e8f1ff;font-family:system-ui,sans-serif;
+background:linear-gradient(115deg,#000 30%,#04122b 65%,#000);background-size:200% 200%;animation:bg 12s ease-in-out infinite alternate}
+@keyframes bg{to{background-position:100% 100%}}@keyframes glow{50%{text-shadow:0 0 28px #00a2ff,0 0 60px #0057ff}}@keyframes spin{to{transform:rotate(360deg)}}
+#auth .card{margin:auto;width:100%;max-width:340px;display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid #1e90ff66;border-top:3px solid #1e90ff;background:#05080ff0;box-shadow:0 0 40px #0066ff44;clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}
+#auth h1{margin:0;text-align:center;font:italic 900 30px system-ui;letter-spacing:3px;text-shadow:0 0 12px #00a2ff;animation:glow 2.5s infinite;position:static;width:auto}
+#auth input{width:100%;box-sizing:border-box;padding:11px;background:#0b1424;border:1px solid #2a4a75;color:#fff;font-size:15px;max-width:none}
+#auth input:focus{outline:0;border-color:#00a2ff;box-shadow:0 0 10px #00a2ff88}
+#auth button{padding:9px;border:1px solid #2a4a75;background:#0b1424;color:#cfe4ff;font-weight:700;cursor:pointer;transition:.15s}
+#auth button:active{transform:scale(.96)}#auth .main{padding:13px;font-size:17px;letter-spacing:2px;background:linear-gradient(90deg,#0057ff,#00b3ff);color:#fff;border:0}
+#auth .msg{min-height:18px;font-size:13px;text-align:center}#auth .err{color:#ff4d5e}
+#auth .busy .main::after{content:'';display:inline-block;width:12px;height:12px;margin-left:8px;border:2px solid #fff;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}`;
+document.head.append(css);
+const box=document.createElement('div');box.id='auth';
+box.innerHTML=`<div class="card"><h1>ARENA STRIKE</h1><input name="user" maxlength="80" autocomplete="username"><small class="free"></small><input name="email" type="email" placeholder="E-mail"><input name="code" placeholder="Código de recuperação"><input name="pass" type="password" placeholder="Senha (6 ou mais)"><input name="pass2" type="password" placeholder="Confirmar senha"><button class="eye">👁 Mostrar senha</button><button class="main"></button><div class="msg"></div><button class="new">CRIAR CONTA</button><button class="forgot">Esqueci a senha</button><button class="off">Jogar offline</button></div>`;
 document.body.append(box);
-const [user,pass]=box.querySelectorAll('input'),[bIn,bNew,bOff]=box.querySelectorAll('button'),msg=box.querySelector('span');
-box.querySelectorAll('button').forEach(b=>b.style.padding='10px');
+const $q=x=>box.querySelector(x),user=$q('[name=user]'),email=$q('[name=email]'),code=$q('[name=code]'),pass=$q('[name=pass]'),pass2=$q('[name=pass2]'),msg=$q('.msg'),main=$q('.main'),card=$q('.card'),free=$q('.free');
+let mode='login',pending=null,checkT;
+const say=(t,err)=>{msg.textContent=t;msg.className='msg'+(err?' err':'')};
+function show(m){mode=m;say('');free.textContent='';
+  email.hidden=m!=='register';code.hidden=m!=='recover';pass2.hidden=m==='login';
+  user.placeholder=m==='register'?'Nome de jogador':'Nome de jogador ou e-mail';
+  main.textContent={login:'ENTRAR',register:'CRIAR CONTA',recover:'TROCAR SENHA'}[m];
+  $q('.new').textContent=m==='login'?'CRIAR CONTA':'← Voltar';$q('.forgot').hidden=m!=='login'}
+show('login');
+$q('.new').onclick=()=>show(mode==='login'?'register':'login');
+$q('.forgot').onclick=()=>show('recover');
+$q('.eye').onclick=()=>[pass,pass2].forEach(i=>i.type=i.type==='password'?'text':'password');
+user.oninput=()=>{clearTimeout(checkT);free.textContent='';if(mode!=='register'||user.value.length<3)return;
+  checkT=setTimeout(async()=>{try{const n=user.value.trim(),j=await(await fetch('/api/check?name='+encodeURIComponent(n))).json();
+    if(mode==='register'&&n===user.value.trim()){free.textContent=j.free?'✔ Nome disponível':'✖ Nome indisponível';free.style.color=j.free?'#3df58b':'#ff4d5e'}}catch{}},400)};
 const list=R=>[{peer:id,sameTab:true,isMe:true,presence:R.mine},...[...R.others].map(([peer,p])=>({peer,sameTab:false,isMe:false,presence:p||{}}))];
 const notify=R=>R.watch.forEach(f=>f({peers:list(R),joined:[],left:[],updated:[]}));
 function drop(p){pcs.get(p)?.pc.close();pcs.get(p)?.audio.remove();pcs.delete(p)}
@@ -38,12 +63,12 @@ const NET=window.NET={
     (R.maps||={})[n]=ok;send({t:'map',r:room.name,n,want});setTimeout(()=>ok(null),4000)}),
   start:(room,n)=>send({t:'start',r:room.name,n}),
   result:(room,a,b,k,d)=>send({t:'result',r:room.name,a,b,k,d}),
+  botStart:n=>send({t:'botstart',n}),
+  botResult:(a,b,tm,k,d)=>send({t:'botresult',a,b,tm,k,d}),
   voice(team){[...pcs.keys()].filter(p=>!team.includes(p)).forEach(drop);
     team.filter(p=>!pcs.has(p)&&id<p).forEach(async p=>{const {pc}=peer(p),t=pc.addTransceiver('audio',{direction:'sendrecv'});await t.sender.replaceTrack(track);await pc.setLocalDescription();send({t:'rtc',to:p,d:{s:pc.localDescription}})})},
-  botStart:()=>send({t:'botstart'}),
-  botResult:(a,b,team,k,d)=>send({t:'botresult',a,b,tm:team,k,d}),
-  power:(k,on)=>send({t:'power',k,on}), bring:peer=>send({t:'bring',peer}),
-  onPower:null,onTp:null,
+  power:(k,on)=>send({t:'power',k,on}),
+  bring:peer=>send({t:'bring',peer}),
   mic(t){track=t;pcs.forEach(e=>e.pc.getTransceivers()[0]?.sender.replaceTrack(t))}
 };
 function connect(token){
@@ -51,17 +76,18 @@ function connect(token){
   ws=new WebSocket(location.origin.replace(/^http/,'ws')+'/ws');
   ws.onopen=()=>send({t:'auth',token});
   setInterval(()=>send({t:'ping'}),10000);
-  ws.onclose=()=>{box.style.display='flex';msg.textContent='Conexão perdida. Feche e abra o jogo.'};
+  let why='';ws.onclose=()=>{box.style.display='flex';msg.textContent=why||'Conexão perdida. Feche e abra o jogo.'};
   ws.onmessage=v=>{const m=JSON.parse(v.data),R=rooms.get(m.r);
     if(m.t==='denied'){localStorage.removeItem('arena_token');location.reload()}
-    if(m.t==='hello'){id=m.id;ice=m.ice;box.style.display='none';const n=document.getElementById('nick');n.value=m.name;n.readOnly=true;NET.onRank?.(m.pts);done(NET)}
+    if(m.t==='hello'){NET.uid=m.uid;id=m.id;ice=m.ice;box.style.display='none';const n=document.getElementById('nick');n.value=m.name;n.readOnly=true;NET.onRank?.(m.pts);done(NET)}
     if(m.t==='rank')NET.onRank?.(m.pts,m.delta,m.won);
-    if(m.t==='hello')NET.onPower?.({});
-    if(m.t==='pw')NET.onPower?.(m.pw||{});
-    if(m.t==='tp')NET.onTp?.(m.x,m.z);
-    if(m.t==='ann'){const a=document.body.appendChild(document.createElement('div'));a.textContent=m.text;a.style.cssText='position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:120;background:#000d;color:#ffd84a;padding:10px 16px;border-radius:8px;font-weight:700';setTimeout(()=>a.remove(),6000)}
-    if(m.t==='kick'){ws.onclose=null;localStorage.removeItem('arena_token');box.style.display='flex';msg.textContent=String(m.why||'Você foi desconectado.')}
     if(m.t==='rtc')rtc(m.from,m.d).catch(console.warn);
+    if(m.t==='kick')why=m.why;
+    if(m.t==='closed'){alert('A sala foi encerrada pela administração.');location.reload()}
+    if(m.t==='pw')NET.onPower?.(m.pw);
+    if(m.t==='tp')NET.onTp?.(m.x,m.z);
+    if(m.t==='mute')drop(m.peer);
+    if(m.t==='ann')alert('📢 '+m.text);
     if(!R)return;
     if(m.t==='joined'){m.list.forEach(x=>R.others.set(x.peer,x.presence));if(m.map!=null)R.api.map=m.map;R.ok(R.api)}
     if(m.t==='map')R.maps?.[m.n]?.(m.map);
@@ -71,16 +97,22 @@ function connect(token){
     if(m.t==='msg')R.on[m.topic]?.forEach(f=>f({data:m.data,peer:m.peer,sameTab:m.peer===id}));
   };
 }
-async function login(path){
-  msg.textContent='Aguarde...';
-  try{const r=await fetch('/api/'+path,{method:'POST',body:JSON.stringify({name:user.value.trim(),pass:pass.value})}),j=await r.json();
-    if(!r.ok)return msg.textContent=j.error;localStorage.setItem('arena_token',j.token);connect(j.token)}
-  catch{msg.textContent='Sem conexão com o servidor.'}
+async function login(){
+  if(pending){const t=pending;pending=null;return connect(t)}
+  if(mode!=='login'&&pass.value!==pass2.value)return say('As senhas não são iguais.',true);
+  say('Aguarde...');card.classList.add('busy');main.disabled=true;
+  try{const r=await fetch('/api/'+mode,{method:'POST',body:JSON.stringify({name:user.value.trim(),email:email.value,code:code.value,pass:pass.value})}),j=await r.json();
+    if(!r.ok)return say(j.error,true);localStorage.setItem('arena_token',j.token);
+    if(!j.recovery)return connect(j.token);
+    pending=j.token;say('Anote seu código de recuperação: '+j.recovery+' (ele não aparece de novo)');main.textContent='JÁ ANOTEI, ENTRAR';}
+  catch{say('Sem conexão com o servidor.',true)}
+  finally{card.classList.remove('busy');main.disabled=false}
 }
-bIn.onclick=()=>login('login');bNew.onclick=()=>login('register');
-bOff.onclick=()=>{box.style.display='none';done(null)};
+main.onclick=login;
+box.onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')login()};
+$q('.off').onclick=()=>{box.style.display='none';done(null)};
 // ranking mundial (atualiza sozinho) e sair da conta
-const top=document.createElement('div');top.style.cssText=box.style.cssText+';display:none;z-index:99';
+const top=document.createElement('div');top.style.cssText='position:fixed;inset:0;z-index:99;overflow:auto;background:#05080f;display:none;flex-direction:column;align-items:center;gap:8px;padding:12px';
 top.innerHTML='<b>RANKING MUNDIAL</b><table style="width:100%;max-width:480px;text-align:center;border-collapse:collapse"></table><button style="padding:10px 24px">Voltar</button>';
 document.body.append(top);const table=top.querySelector('table');let timer;
 async function refresh(){
