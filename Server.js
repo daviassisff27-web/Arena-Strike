@@ -31,7 +31,7 @@ const RANK={owner:6,dono:5,sub:4,admin:3,mod:2,vip:0,inf:0},BADGE={owner:'👑',
 const DEF={dono:PERMS,sub:PERMS,admin:['ban','kick','mute','tp','rooms'],mod:['ban','kick','mute'],vip:[],inf:[]};
 const rolePerms=r=>r==='owner'||r==='dono'?PERMS:bossRec()?.roles?.[r]||DEF[r]||[];
 const muted=n=>(db[n]?.mutedUntil||0)>Date.now();
-const POW=['inv','speed','jump','god','regen','vision','ammo','reload','esp'];
+const POW=['inv','speed','jump','god','regen','vision','ammo','reload','esp','aim'];
 const cfg=()=>bossRec()?.cfg||{shop:{},guns:{},maps:{},modes:{}};
 const bossRec=()=>Object.values(db).find(x=>E.OWNER_UID&&x.uid===E.OWNER_UID);
 function kick(n,why){const c=clients.get(n);if(!c)return;send(c,{t:'kick',why});clients.delete(n);setTimeout(()=>c.sock.destroy(),300)}
@@ -89,7 +89,7 @@ async function shopApi(q,url,me,out){
   const boss=bossRec()||u;
   if(d.do){
     const a=String(d.do),deny=()=>out(403,{error:'Sem permissão.'});
-    if(a==='perms'||a==='rank'?!own:!can({unban:'ban',unmute:'mute',reward:'bonus'}[a]||a))return deny();
+    if(a==='perms'||a==='rank'?!own:!can({unban:'ban',unmute:'mute',reward:'bonus',giveall:'give'}[a]||a)||(a==='giveall'&&!own))return deny();
     if(a==='announce')clients.forEach(c=>send(c,{t:'ann',text:String(d.v).slice(0,120)}));
     else if(a==='bonus'){const x=Number(d.v),h=Number(d.h);if(!(x>=1&&x<=3&&h>0&&h<=168))return out(400,{error:'Bônus de 1 a 3, até 168 horas.'});boss.bonus={x,until:Date.now()+h*36e5}}
     else if(a==='perms'){if(!Object.hasOwn(DEF,d.v)||d.v==='dono')return out(400,{error:'Cargo inválido.'});(boss.roles||={})[d.v]=PERMS.filter(p=>(Array.isArray(d.perms)?d.perms:[]).includes(p))}
@@ -104,11 +104,12 @@ async function shopApi(q,url,me,out){
       if(!own&&[...r.members].some(c=>roleOf(c.name)))return deny();
       if(r.match)r.match.done=true;[...r.members].forEach(c=>{send(c,{t:'closed'});leave(c,String(d.v))})}
     else{
-      if(!['ban','unban','kick','gold','give','role','mute','unmute','rank'].includes(a))return out(400,{error:'Ação inválida.'});
+      if(!['ban','unban','kick','gold','give','giveall','role','mute','unmute','rank'].includes(a))return out(400,{error:'Ação inválida.'});
       if(!n)return out(404,{error:'Jogador não encontrado.'});
       const t=db[n],tr=roleOf(n);delete boss._note;
-      if((tr==='owner'&&!(own&&['gold','give','rank'].includes(a)))||(n!==me&&(RANK[tr]||0)>=RANK[role])||(n===me&&!own))return deny();
+      if((tr==='owner'&&!(own&&['gold','give','giveall','rank'].includes(a)))||(n!==me&&(RANK[tr]||0)>=RANK[role])||(n===me&&!own))return deny();
       if(a==='gold'){const v=Math.trunc(Number(d.v));if(!v||Math.abs(v)>1e6)return out(400,{error:'Valor inválido.'});coin(t,v,'admin')}
+      else if(a==='giveall'){t.items=Object.keys(PRICE);coin(t,1000000,'dar tudo')}
       else if(a==='give'){if(!Object.hasOwn(PRICE,d.v))return out(400,{error:'Item inválido.'});t.items=[...new Set([...(t.items||[]),d.v])]}
       else if(a==='role'){const nr=Object.hasOwn(DEF,d.v)?d.v:'';if(!own&&(nr==='dono'||tr==='dono'))return deny();if(!own&&(RANK[nr]>=RANK[role]||rolePerms(nr).some(p=>!can(p))))return deny();t.role=nr}
       else if(a==='mute'){const h=Math.max(.1,Math.min(720,Number(d.h)||1));t.mutedUntil=Date.now()+h*36e5;const c=clients.get(n);c?.rooms.forEach((_,r)=>cast(r,{t:'mute',peer:c.id},c))}
@@ -180,7 +181,7 @@ const server=http.createServer(async(q,res)=>{
   const name=url==='/'?'index.html':url.slice(1);
   if(!['index.html','net.js','manifest.json','service-worker.js','icon-192.png','icon-512.png','maskable-192.png','maskable-512.png'].includes(name))return out(404,{});
   const file=path.join(__dirname,name);
-  fs.readFile(file,(err,data)=>{if(err)return out(404,{});res.writeHead(200,{'content-type':TYPES[file.split('.').pop()]||'text/plain','cache-control':'no-cache'});res.end(data)});
+  fs.readFile(file,(err,data)=>{if(err)return out(404,{});if(name==='index.html')data=patchGame(data.toString('utf8'));res.writeHead(200,{'content-type':TYPES[file.split('.').pop()]||'text/plain','cache-control':'no-cache'});res.end(data)});
 });
 // ---- WebSocket ----
 const rooms=new Map(), clients=new Map();
@@ -216,6 +217,33 @@ function settleBot(c,m){
 function ensureUid(n){
   if(!db[n].uid){let id;do id=String(crypto.randomInt(1e8,1e9));while(Object.values(db).some(u=>u.uid===id));db[n].uid=id;save()}
   return db[n].uid}
+// Cada item: [trecho do index.html, novo trecho]. O arquivo no disco não muda.
+const PATCH=[
+  // lobby: sai o JOGAR da esquerda; o amarelo abre todos os modos
+  [`['▶ JOGAR',()=>showModes('main')],`,``],
+  [`card.querySelector('#go').onclick=()=>$('rankBtn').click();`,`card.querySelector('#go').onclick=()=>showModes('main');`],
+  // aimbot: poder do dono, desligado na ranqueada
+  [`['esp','◎ ESP']];`,`['esp','◎ ESP'],['aim','🎯 Aimbot']];`],
+  [`const origin = camera.getWorldPosition(V()), dir = camera.getWorldDirection(V());`,
+   `const origin = camera.getWorldPosition(V()), dir = camera.getWorldDirection(V()), bot = PW.aim && !ranked && !matched;
+  if (bot) { let near = 45; [...actors, ...[...peers].filter(([id]) => !PWP.get(id)?.inv).map(x => x[1])].forEach(o => {
+    if (!o.alive || o.team === me.team || !canSee(rig.position, o.pos)) return;
+    const to = V(o.pos.x, o.cr ? 1.05 : 1.55, o.pos.z).sub(origin), d = to.length(); if (d < near) { near = d; dir.copy(to).normalize(); } }); }`],
+  [`const sp = w.spread * (aiming ? .3 : 1) * (moving ? 1.4 : 1);`,`const sp = bot ? 0 : w.spread * (aiming ? .3 : 1) * (moving ? 1.4 : 1);`],
+  // painel: botão Dar TUDO
+  [`btn('Liberar item',()=>call('give',{v:s.value}),main)}`,`btn('Liberar item',()=>call('give',{v:s.value}),main);if(own)btn('🎁 Dar TUDO',()=>call('giveall'),main)}`],
+  // skins na arma inteira (as mãos ficam sem pintura)
+  [`const g = new THREE.Group(), metal = kit(), matte = kit();`,`const g = new THREE.Group(), metal = kit(); let matte = kit();`],
+  [`const glove = 0x2c3128, pad = 0x171a15`,`const body = matte.mesh(matteMat); body.userData.metal = true; g.add(body); matte = kit();
+  const glove = 0x2c3128, pad = 0x171a15`],
+  [`m.position.set(x*.0415,.01,.005); g.add(m);`,`m.position.set(x*.0415,.01,.005); m.userData.metal = true; g.add(m);`],
+  [`partMats[0], 0, -.12, .15, .3);`,`partMats[0], 0, -.12, .15, .3); g.children[g.children.length-1].userData.metal = true;`],
+  [`u.pump = w.pump;`,`u.pump = w.pump; if (w.pump) paintSkin(w.pump, sk);`],
+  [`Servidor disponível ✔ · v13`,`Servidor disponível ✔ · v14`]
+];
+function patchGame(html){
+  for(const [a,b] of PATCH){if(!html.includes(a)){console.log('ajuste não encontrado:',a.slice(0,50));continue}html=html.replace(a,()=>b)}
+  return html}
 function handle(c,m){
   if(m.t==='auth'){const n=who(m.token);if(!n)return send(c,{t:'denied'});
     const old=clients.get(n);if(old&&old!==c)old.sock.destroy();c.name=n;clients.set(n,c);return send(c,{t:'hello',uid:ensureUid(n),id:c.id,name:n,pts:user(n).pts,ice:ICE})}
