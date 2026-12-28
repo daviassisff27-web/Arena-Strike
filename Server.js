@@ -201,7 +201,8 @@ function settle(m){
   for(const [n,team] of m.roster){const u=user(n),rep=m.reports.get(n)||{k:0,d:0},won=(a>b?0:1)===team;
     const perf=Math.max(-5,Math.min(10,rep.k-rep.d)),tier=Math.min(5,Math.max(0,u.pts-1000)/300|0),before=u.pts;
     // fácil no Bronze, mais difícil a cada patente: Bronze, Prata, Ouro, Platina, Diamante, Lendário
-    const delta=won?[40,32,25,20,15,12][tier]+perf:Math.min(-5,-[10,15,20,22,25,25][tier]+perf);
+    let delta=won?[40,32,25,20,15,12][tier]+perf:Math.min(-5,-[10,15,20,22,25,25][tier]+perf);
+    if(m.roster.size<(m.n||1)*2)delta=Math.round(delta/2);
     u.pts=Math.max(0,u.pts+delta);won?u.w++:u.l++;u.games++;if(won)invOf(u).boxes++;
     let g=won?70:40;const k=rep.k|0;if(k>0&&[...m.reports.values()].every(x=>x.k<=k))g+=30;g+=Math.floor(Math.min(k,50)/5)*10;
     if(won&&u.day!==today()){u.day=today();g+=50}
@@ -347,7 +348,7 @@ function handle(c,m){
   if(m.t==='leave')leave(c,r);
   if(m.t==='pres'){if(m.d){if(!c.pw?.fly&&!c.pw?.jump&&m.d.y>1.5)m.d.y=1.5;delete m.d.pw;delete m.d.tag;if(Object.keys(c.pw||{}).length)m.d.pw=c.pw;m.d.tag=BADGE[roleOf(c.name)]}c.rooms.set(r,m.d);cast(r,{t:'p',r,peer:c.id,d:m.d},c)}
   if(m.t==='emit'&&!(muted(c.name)&&['chat','voice'].includes(m.topic))&&!(m.topic==='hit'&&[...room.members].some(x=>x.id===m.d?.target&&(x.pw?.god||x.pw?.inv))))cast(r,{t:'msg',r,topic:String(m.topic),data:m.d,peer:c.id});
-  if(m.t==='start'&&!room.match&&(m.n===2||m.n===4)&&room.members.size===m.n*2){
+  if(m.t==='start'&&!room.match&&(m.n===1||m.n===2||m.n===4)&&room.members.size>=2&&room.members.size<=m.n*2){
     const roster=new Map([...room.members].map(x=>[x.name,x.rooms.get(r)?.tm===1?1:0]));
     if(roster.size===m.n*2&&[...roster.values()].filter(Boolean).length===m.n){room.match={n:m.n,roster,at:Date.now(),reports:new Map()};room.members.forEach(x=>{x.pw={};send(x,{t:'pw',pw:{}})})}}
   const M=room.match;
