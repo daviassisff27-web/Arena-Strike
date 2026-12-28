@@ -194,7 +194,7 @@ header h1{order:-1;display:block!important;font-size:19px;line-height:.85;width:
 <label>Animação</label><div class="seg wrap" id="chAnim"><button data-a="idle" class="sel">Parado</button><button data-a="walk">Andar</button><button data-a="run">Correr</button><button data-a="jump">Pular</button><button data-a="crouch">Agachar</button><button data-a="aim">Mirar</button><button data-a="fire">Atirar</button><button data-a="reload">Recarregar</button></div>
 <label>Arma na mão</label><div class="seg wrap" id="chGun"><button data-g="scar">SCAR</button><button data-g="ump">UMP</button><button data-g="deagle">Desert</button><button data-g="doze">Doze</button></div>
 </div>
-<div id="tabSk" hidden><label>Skins de armas</label><div class="seg wrap" id="skList"></div>
+<div id="invBar"><input id="invQ" type="text" placeholder="Buscar skin"><select id="invR"><option value="">Todas as raridades</option><option>comum</option><option>incomum</option><option>rara</option><option>épica</option><option>lendária</option><option>mítica</option></select></div><div id="tabSk" hidden><label>Skins de armas</label><div class="seg wrap" id="skList"></div>
 <label>Ver na arma</label><div class="seg wrap" data-c="view"><button data-v="scar">SCAR</button><button data-v="ump">UMP</button><button data-v="deagle">Desert</button><button data-v="doze">Doze</button></div>
 <button class="go" id="skPick"></button></div>
 <div class="note">Arraste na tela para girar o personagem. Novas skins saem das caixas.</div><button class="go small close">Voltar</button></div></div>
@@ -234,6 +234,17 @@ header h1{order:-1;display:block!important;font-size:19px;line-height:.85;width:
 @media(max-width:700px){#top{left:calc(50% + 32px)}}
 #rotate{z-index:95;pointer-events:auto}#rotate button{padding:14px 22px;border:0;border-radius:8px;background:#148cff;color:#fff;font-weight:800}
 @media(orientation:portrait) and (pointer:coarse){#rotate{display:flex}}
+</style>
+<style>
+#bigPlay{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);transform:translateX(-50%);z-index:30;min-width:190px;padding:14px 26px;border:0;border-radius:10px;background:linear-gradient(#ffe45c,#ffb400);color:#16120a;font:italic 900 24px system-ui;box-shadow:0 0 18px #ffc40088}
+#pSkins .box{width:min(440px,58vw)!important;max-width:none!important}
+body:has(.panel[style*="block"]) #bigPlay{display:none}
+#invBar{display:flex;gap:6px;margin:6px 0}#invBar input,#invBar select{flex:1;min-width:0;padding:8px;background:#0a1228;color:#fff;border:1px solid #33508c;border-radius:6px}
+#tabSk[style*="none"],#tabSk[hidden]{display:none}#pSkins:has(#invTabs [data-t=tabCh].sel) #invBar{display:none}
+#skList{grid-template-columns:repeat(3,minmax(0,1fr))!important;grid-auto-rows:1fr}
+#skList button{position:relative;min-height:80px;margin:0;border:2px solid var(--r);box-shadow:inset 0 -18px 24px -16px var(--r)}
+#skList button[hidden]{display:none}
+#skList button.sel{outline:3px solid #ffd21f}#skList button.sel::after{content:'✔ EQUIPADO';position:absolute;top:2px;left:2px;background:#ffd21f;color:#111;font:800 9px system-ui;padding:1px 4px;border-radius:3px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="net.js"></script>
@@ -1439,7 +1450,7 @@ let aiming = false, firing = false, ads = 0, kick = 0, flashT = 0, healAt = 0, s
 const move = { x:0, y:0 }, slideDir = V();
 try { sens = clamp(parseFloat(localStorage.getItem('arena_sens')) || 1, .4, 2.5); } catch(e) {}
 const humans = () => peers.size;
-const botsOn = () => !!matched?.bot || (!ranked && (!online || humans() === 0));
+const botsOn = () => !!matched?.bot || !!matched?.mix || (!ranked && (!online || humans() === 0));
 
 // ---------- UI ----------
 function feed(text) {
@@ -1545,7 +1556,7 @@ function makeBots() {
   clearBots();
   const names = ['Rex','Bia','Duda','Caio','Nina','Teco','Lia','Juca','Leo','Mel','Davi','Gabi','Igor','Nanda','Beto','Yara'];
   [0,1].forEach(team => {
-    const size = training() ? (team === me.team ? 0 : 4) : +picks.mode - (team === me.team ? 1 : 0);
+    const size = matched?.mix ? matched.n - matched.mix.filter(p => (p[1] ? 1 : 0) === team).length : training() ? (team === me.team ? 0 : 4) : +picks.mode - (team === me.team ? 1 : 0);
     for (let i=0; i < size; i++) {
       const gun = pick(['scar','ump']), mesh = makeAvatar(team, -1, gun), name = 'BOT ' + names[team*8+i], tag = makeTag(name, team);
       mesh.add(tag); scene.add(mesh);
@@ -1573,6 +1584,7 @@ function placeBot(b) {
   b.mesh.position.copy(b.pos); b.shots = 0; b.reloadUntil = 0; b.tag.userData.draw(100);
 }
 function hurtBot(b, dmg, by, byTeam) {
+  if (matched?.mix && !matched.host) { if (!b.alive) return 0; send('hb', { i:actors.indexOf(b), dmg, by:me.name, t:me.team }); return Math.min(dmg, b.hp); }
   if (!b.alive || performance.now() < b.safeUntil) return 0;
   const dealt = Math.min(dmg, b.hp); b.hp -= dealt; b.tag.userData.draw(b.hp);
   if (b.hp <= 0) {
@@ -1580,13 +1592,31 @@ function hurtBot(b, dmg, by, byTeam) {
   }
   return dealt;
 }
+// partida mista: o anfitrião simula os bots e envia o estado aos outros
+let botSync = 0, botSeen = 0;
+function mixBots(dt, now) {
+  const g = matched;
+  if (!g.host) {
+    botSeen ||= now;
+    if ((g.hostPeer !== undefined ? !peers.has(g.hostPeer) : now - botSeen > 20000) && [...peers.keys()].every(id => String(myPeer) < String(id))) g.host = true;   // anfitrião saiu
+    else { for (const b of actors) { if (b.to) b.pos.lerp(b.to, Math.min(1, dt*12)); b.mesh.position.copy(b.pos); b.mesh.visible = b.alive; animate3(b.mesh, dt, b.alive && !!b.mv, 4, false, false, true); } return true; }
+  }
+  if (now > botSync) {
+    botSync = now + 100;
+    peers.forEach(p => { if (p.lastD != null && p.d > p.lastD) botScore[1 - p.team] += p.d - p.lastD; p.lastD = p.d || 0; });
+    send('bots', { s:botScore, a:actors.map(b => [+b.pos.x.toFixed(2), +b.pos.z.toFixed(2), +b.mesh.rotation.y.toFixed(2), b.hp, b.alive ? 1 : 0, b.k||0, b.d||0]) });
+  }
+  return false;
+}
 function updateBots(dt, now) {
+  if (matched?.mix && mixBots(dt, now)) return;
   if (!botsOn()) { if (actors.length) clearBots(); return; }
   const lv = LEVELS[matched?.bot ? (rank.pts < 1600 ? 0 : rank.pts < 2200 ? 1 : 2) : picks.bot];
   for (const b of actors) {
     if (!b.alive) { animate3(b.mesh, dt, false, 0, false, false, false); if (now > b.respawnAt) placeBot(b); continue; }
     const foes = actors.filter(a => a.alive && a.team !== b.team).map(a => ({ pos:a.pos, bot:a }));
     if (me.alive && me.team !== b.team) foes.push({ pos:rig.position, player:true, low:crouch });
+    if (matched?.mix) peers.forEach((p, id) => { if (p.alive && p.team !== b.team) foes.push({ pos:p.pos, peer:id }); });
     let target = null, td = 1e9, near = null, nd = 1e9;
     if (training()) {
       if (!b.goal || Math.hypot(b.goal.x-b.pos.x, b.goal.z-b.pos.z) < 1) {
@@ -1627,7 +1657,7 @@ function updateBots(dt, now) {
     shotAt(b.gun, b.pos);
     if (Math.random() > Math.max(.2, .6 - td/40) * lv.aim) continue;
     const dmg = 6 + Math.random()*5 | 0;
-    if (target.player) hurtMe(dmg, b.name, null, b.team); else hurtBot(target.bot, dmg, b.name, b.team);
+    if (target.player) hurtMe(dmg, b.name, null, b.team); else if (target.peer !== undefined) send('bhit', { target:target.peer, dmg, by:b.name, t:b.team }); else hurtBot(target.bot, dmg, b.name, b.team);
   }
 }
 
@@ -1857,6 +1887,10 @@ function bind(r) {
     if (m.sameTab || !d || d.target !== myPeer || !p || p.team === me.team) return;
     hurtMe(clamp(num(d.dmg),0, d.gun === 'doze' ? 100 : 68), p.name, m.peer, p.team);
   });
+  r.on('bots', m => { const d = m.data; if (m.sameTab || !matched?.mix || matched.host || !d) return; botSeen = performance.now(); matched.hostPeer = m.peer; botScore = d.s.slice(0,2);
+    d.a.forEach(([x,z,ry,hp,al,k,dd], i) => { const b = actors[i]; if (!b) return; const to = V(x,0,z); b.mv = b.to && b.to.distanceTo(to) > .05; if (!b.to || !b.alive) b.pos.copy(to); b.to = to; b.mesh.rotation.y = ry; if (b.hp !== hp) b.tag.userData.draw(hp); b.hp = hp; b.alive = !!al; b.k = k; b.d = dd; }); ui(); });
+  r.on('hb', m => { const d = m.data; if (!m.sameTab && matched?.mix && matched.host && d && actors[d.i]) hurtBot(actors[d.i], clamp(num(d.dmg),0,100), String(d.by).slice(0,14), d.t ? 1 : 0); });
+  r.on('bhit', m => { const d = m.data; if (!m.sameTab && matched?.mix && d && d.target === myPeer) hurtMe(clamp(num(d.dmg),0,20), String(d.by).slice(0,14), null, d.t ? 1 : 0); });
   r.on('kill', m => {
     const d = m.data;
     if (!d) return;
@@ -2160,7 +2194,7 @@ function mmTick(t) {
     let m = t.me.m;
     if (m && !m.players.every(p => find(p[0]))) { t.me.m = m = null; t.me.ack = ''; say(); }
     const free = t.list.filter(x => x.id !== pid && !x.ack);
-    if (!m && free.length >= need-1) {
+    if (!m && (free.length >= need-1 || (free.length && Date.now() - t.since >= 20000))) {
       const group = [t.me, ...free.sort((a,b) => Math.abs(a.p - t.me.p) - Math.abs(b.p - t.me.p)).slice(0, need-1)].sort((a,b) => b.p - a.p);
       t.me.m = { id:pid + Date.now(), map:pickMap(), go:false, players:group.map((x,i) => [x.id, [0,1,1,0][i%4], x.n]) };
       t.me.ack = t.me.m.id; say();
@@ -2172,7 +2206,7 @@ function mmTick(t) {
     if (m.go) { t.match = m; t.team = mine[1] ? 1 : 0; t.start = Date.now() + 5000; }
   } else if (host.id !== pid && t.me.ack) { t.me.ack = ''; say(); }
   const found = Math.min(need, t.list.length), sec = (Date.now() - t.since)/1000 | 0;
-  if (sec >= 20 && found < need && !t.me.ack) return mmBots(t);
+  if (sec >= 20 && found < 2 && !t.me.ack) return mmBots(t);
   mmShow('PROCURANDO PARTIDA RANQUEADA', `Modo: ${t.n}v${t.n}\nJogadores encontrados: ${found}/${need}\nVagas restantes: ${need-found}\nTempo de busca: ${String(sec/60|0).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}\nAguardando outros jogadores...`);
 }
 // ninguém achado em 20 s: ranqueada contra bots, valendo pontos
@@ -2188,7 +2222,7 @@ async function mmPlay(t) {
   clearInterval(t.timer); mm = null;
   const old = { mode:picks.mode, map:picks.map };
   t.q.leave().catch(() => {});
-  const g = matched = { n:t.n, old, end:0 };
+  const P = t.match.players, g = matched = { n:t.n, old, end:0, mix:P.length < t.n*2 ? P : null, host:String(t.match.id).startsWith(pid) };
   try {
     picks.mode = String(t.n); picks.map = String(t.match.map); ranked = online = true; fair = false;
     setup(); me.team = t.team;
@@ -2199,7 +2233,7 @@ async function mmPlay(t) {
     const limit = Date.now() + 20000;
     const wait = setInterval(() => {
       if (matched !== g) return clearInterval(wait);
-      if (peers.size === t.n*2 - 1) { clearInterval(wait); $('mm').style.display = 'none'; g.end = performance.now() + ROUND*1000; NET.start(room, g.n); fair = true; me.k = me.d = 0; respawn(); }
+      if (peers.size === t.match.players.length - 1) { clearInterval(wait); $('mm').style.display = 'none'; g.end = performance.now() + ROUND*1000; NET.start(room, g.n); fair = true; me.k = me.d = 0; respawn(); }
       else if (Date.now() > limit) { clearInterval(wait); career.m--; save(); $('quit').click(); mmStart(t.n); }
     }, 300);
   } catch(e) { $('quit').click(); mmShow('FALHA AO CONECTAR', 'Volte e procure de novo.'); $('mmCancel').textContent = 'VOLTAR'; }
@@ -2451,6 +2485,11 @@ function pickState(btn, type, id) {
 // taking a skin off goes back to the starting item
 function equip(type, id) { if (!inv[type].includes(id)) return; cfg[type] = +cfg[type] === id ? 0 : id; keep(); refresh(); }
 const thumbs = [];
+setTimeout(() => { document.getElementById('invQ').oninput = document.getElementById('invR').onchange = invFiltro; });
+function invFiltro() {
+  const q = document.getElementById('invQ').value.toLowerCase(), r = document.getElementById('invR').value;
+  for (const b of document.getElementById('skList').children) { const t = b.textContent.toLowerCase(); b.hidden = !t.includes(q) || (r && !t.endsWith('· ' + r)); }
+}
 function skins() {
   $('skList').textContent = '';
   SKINS.forEach((k,i) => {
@@ -3094,6 +3133,15 @@ lb.append(side,card,play);
     hub.querySelector('.hb').onclick=()=>k==='main'?close():showModes('main');
     hub.style.display='block';
   }
+  MM_MAPS[1]=MM_MAPS[2];
+  const ranqueada=n=>['🏆','Ranqueada '+n+'v'+n,'Vale pontos de patente',()=>{close();mmStart(n)}];
+  PAGES.main[1]=[ranqueada(1),ranqueada(2),ranqueada(4),
+    ['➕','Salas personalizadas','Sala com nome e senha',()=>{close();window.openPriv()}],
+    ['🌐','Jogar online','Mata-mata em equipe e amigos',()=>showModes('online')],
+    ['🚩','Outros modos','Dominação e mais, contra bots',()=>showModes('ranked')],
+    ['🎯','Treinamento','Pratique com bots',()=>showModes('train')]];
+  PAGES.ranked[0]='Outros modos';
+  const jogar=el('<button id="bigPlay">▶ JOGAR</button>');jogar.onclick=()=>showModes('main');lb.append(jogar);
   lb.append(hub);
 
 const src=play.querySelector('.maps canvas'), cv=card.querySelector('canvas');cv.width=src.width;cv.height=src.height;cv.getContext('2d').drawImage(src,0,0);
@@ -3404,6 +3452,5 @@ paint();setAura(st().aura);sync();setInterval(()=>{if(!inGame)sync()},15000);
 // ---------- o ID é o da conta: só muda ao entrar em outra conta ----------
 NET.ready.then(n=>{ if(!n?.uid)return; pid=n.uid; const e=$('myId'); if(e)e.textContent=pid; });
 </script>
-<div style="position:fixed;right:6px;bottom:4px;z-index:99;background:#ff2d8a;color:#fff;font:800 13px system-ui;padding:4px 9px;border-radius:6px;pointer-events:none">VERSÃO TESTE 1</div>
 </body>
 </html>
