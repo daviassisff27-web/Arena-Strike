@@ -346,8 +346,10 @@ function ensureUid(n) {
   return db[n].uid;
 }
 
-const okMap = (w) => {
-  const on = [0, 1, 2, 3, 4, 5].filter((i) => !cfg().maps?.[i]?.off);
+// prev: mapa da rodada anterior, que não pode se repetir
+const okMap = (w, prev) => {
+  let on = [0, 1, 2, 3, 4, 5].filter((i) => !cfg().maps?.[i]?.off);
+  if (on.length > 1) on = on.filter((i) => i !== prev);
   return on.includes(w) ? w : on[crypto.randomInt(on.length || 1)] ?? 0;
 };
 
@@ -850,7 +852,7 @@ function handle(c, m) {
     const n = m.n | 0;
     if (n < 0 || n > 999) return;
     room.maps ||= [];
-    room.maps[n] ??= okMap(m.want);
+    room.maps[n] ??= okMap(m.want, room.maps[n - 1]);
     room.cur = Math.max(room.cur || 0, n);
     return send(c, { t: 'map', r, n, map: room.maps[n] });
   }

@@ -2016,7 +2016,7 @@ function respawn() {
   yaw = me.team ? 0 : Math.PI; pitch = 0; vel.set(0,0,0); landT = airT = jumpAsk = tilt = 0;
   Object.assign(me, { hp:100, alive:true, kits:3, reloadAt:0, safeUntil:performance.now()+1500,
     ammo:Object.fromEntries(Object.entries(GUNS).map(([k,w]) => [k, w.mag])) });
-  crouch = false; $('crouchBtn').classList.remove('on'); jumpY = jumpV = slideT = 0; me.nades = NADE_MAX; throwT = -1; throwArm.visible = false; updateNadeHud();
+  crouch = false; $('crouchBtn').classList.remove('on'); jumpY = jumpV = slideT = 0; me.nades = NADE_MAX; throwT = -1; throwArm.visible = false; endCook(); updateNadeHud();
   $('dead').style.display = 'none'; ui();
 }
 function hurtMe(dmg, by, killerPeer, byTeam) {
@@ -2033,16 +2033,16 @@ function hurtMe(dmg, by, killerPeer, byTeam) {
   }
   ui(); presence();
 }
-function setAim(on) { aiming = on; $('aimBtn').classList.toggle('on', on); }
+function setAim(on) { if (on && throwT >= 0) return; aiming = on; $('aimBtn').classList.toggle('on', on); }
 function reload() {
-  if (me.reloadAt || me.ammo[me.gun] >= GUNS[me.gun].mag) return;
+  if (me.reloadAt || throwT >= 0 || me.ammo[me.gun] >= GUNS[me.gun].mag) return;
   if (PW.reload) { me.ammo[me.gun] = GUNS[me.gun].mag; play('reload', .35); ui(); return; }
   me.reloadAt = performance.now() + GUNS[me.gun].reload; play('reload', .5); ui();
 }
 const ray = new THREE.Raycaster();
 function fire(now) {
   const w = GUNS[me.gun];
-  if (!me.alive || me.reloadAt || now - me.lastShot < w.rate || (!w.auto && !me.fresh)) return;
+  if (!me.alive || me.reloadAt || throwT >= 0 || now - me.lastShot < w.rate || (!w.auto && !me.fresh)) return;
   if (!me.ammo[me.gun]) return reload();
   me.fresh = false; me.lastShot = now; if (!PW.ammo) me.ammo[me.gun]--; healAt = 0; me.safeUntil = 0;
   kick = w.kick ?? (me.gun === 'deagle' ? .14 : .09); flashT = .045; pitch = Math.min(1.3, pitch + (w.up ?? (me.gun === 'deagle' ? .02 : .006)));
@@ -2164,7 +2164,7 @@ function blast(w, origin, dir) {
 }
 
 // ---------- granada ----------
-const NADE_MAX = 2, NADE_G = 14;
+const NADE_MAX = 2, NADE_G = 14, NADE_FUSE = 3; // segundos entre puxar o pino e explodir
 const nades = [], booms = [];
 const nadeBodyMat = new THREE.MeshPhongMaterial({ color:0x39522a, shininess:40 }), nadeMetalMat = new THREE.MeshPhongMaterial({ color:0xb9bec4, shininess:90 });
 function nadeMesh() {
@@ -2174,18 +2174,31 @@ function nadeMesh() {
   [-.035,.02].forEach(y => add(new THREE.TorusGeometry(.073,.006,6,18), nadeMetalMat, 0, y, 0).rotation.x = Math.PI/2);
   add(new THREE.CylinderGeometry(.028,.034,.04,10), nadeMetalMat, 0, .105, 0);
   add(new THREE.BoxGeometry(.018,.11,.03), nadeMetalMat, .058, .06, 0).rotation.z = -.45; // alavanca
-  add(new THREE.TorusGeometry(.026,.005,6,16), nadeMetalMat, -.045, .125, 0);             // pino
+  add(new THREE.TorusGeometry(.026,.005,6,16), nadeMetalMat, -.045, .125, 0).name = 'pin'; // pino
   return g;
 }
 // mão que arremessa (primeira pessoa)
 const throwArm = new THREE.Group(); throwArm.visible = false; vmScene.add(throwArm);
+const throwHand = new THREE.Group(), pinHand = new THREE.Group(); // direita segura, esquerda puxa o pino
 { const limb = (mat, a, b, ra, rb) => { const A = V(...a), d = V(...b).sub(A), len = d.length(), m = new THREE.Mesh(new THREE.CylinderGeometry(rb, ra, len, 10), mat);
-    m.position.copy(A).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(V(0,1,0), d.normalize()); m.frustumCulled = false; throwArm.add(m); };
-  const palm = new THREE.Mesh(new THREE.BoxGeometry(.11,.05,.1), gloveMat); palm.position.set(0,-.085,.01); palm.frustumCulled = false; throwArm.add(palm);
+    m.position.copy(A).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(V(0,1,0), d.normalize()); m.frustumCulled = false; throwHand.add(m); };
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(.11,.05,.1), gloveMat); palm.position.set(0,-.085,.01); palm.frustumCulled = false; throwHand.add(palm);
   for (let i=0;i<4;i++) limb(gloveMat, [-.045+i*.03,-.08,-.035], [-.045+i*.03,.01,-.085], .016, .014);
   limb(gloveMat, [.05,-.08,.02], [.09,-.01,-.02], .019, .016);
   limb(sleeveMat, [0,-.1,.05], [.16,-.4,.4], .045, .08);
-  const held = nadeMesh(); held.name = 'held'; throwArm.add(held); }
+  const left = throwHand.clone(); left.scale.x = -1; left.position.set(-.13,.17,.02); pinHand.add(left);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(.028,.006,6,16), nadeMetalMat); ring.position.set(-.055,.135,0); ring.frustumCulled = false; pinHand.add(ring);
+  const held = nadeMesh(); held.name = 'held'; throwArm.add(throwHand, pinHand, held); }
+// arco previsto do arremesso
+const nadeArc = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(40*3), 3)),
+  new THREE.LineBasicMaterial({ color:0xffd9a0, transparent:true, opacity:.75, depthWrite:false }));
+nadeArc.frustumCulled = false; nadeArc.visible = false; scene.add(nadeArc);
+// indicador de aquecimento no centro da tela
+const cookEl = $('hud').appendChild(document.createElement('div'));
+cookEl.style.cssText = 'position:fixed;left:50%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;pointer-events:none;display:none;z-index:4;-webkit-mask:radial-gradient(circle,transparent 29px,#000 30px)';
+const cookTxt = $('hud').appendChild(document.createElement('div'));
+cookTxt.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,46px);pointer-events:none;display:none;z-index:4;font:900 16px system-ui;text-shadow:0 1px 3px #000';
+let cook = null;
 let throwT = -1, shake = 0;
 const nadeLight = new THREE.PointLight(0xffa040, 0, 16); scene.add(nadeLight);
 function glowTex(inner, outer, mid) {
@@ -2200,21 +2213,58 @@ function spawnNade(pos, vel, owner) {
   const n = { mesh, p:pos.clone(), v:vel.clone(), t:owner.ghost ? 2.8 : 2.2, ...owner };
   nades.push(n); return n;
 }
-function throwNade() {
+// segurar o botão puxa o pino e o tempo corre; soltar arremessa. Depois de puxado não dá para cancelar nem reiniciar.
+function throwNade(id='key') {
   if (!inGame || !me.alive || throwT >= 0 || PW.spec) return;
   if (!PW.ammo && (me.nades ?? NADE_MAX) <= 0) return feed('Sem granadas: você recebe mais ao renascer');
   if (!PW.ammo) me.nades = (me.nades ?? NADE_MAX) - 1;
-  throwT = 0; healAt = 0; me.safeUntil = 0; me.reloadAt = 0; me.lastShot = performance.now() + 450; firing = false; setAim(false);
-  const held = throwArm.getObjectByName('held'); held.visible = true;
-  beep(900, .04); updateNadeHud();
+  throwT = 0; cook = { id, t:0, release:false, tick:.5 }; healAt = 0; me.safeUntil = 0; me.reloadAt = 0; firing = false; setAim(false);
+  throwArm.getObjectByName('held').visible = true; throwArm.getObjectByName('held').getObjectByName('pin').visible = true;
+  $('nadeBtn').classList.add('on'); beep(1400, .03); beep(700, .05, .12); updateNadeHud();
 }
-function releaseNade() {
-  const dir = camera.getWorldDirection(V()), eyePos = camera.getWorldPosition(V());
+function releaseNadeBtn(id='key') { if (cook && cook.id === id) cook.release = true; }
+function nadeThrow() { // ponto de saída e velocidade, iguais para o arco e para o arremesso
+  const dir = camera.getWorldDirection(V());
   const from = rig.position.clone().addScaledVector(dir, .45); // nasce perto do corpo, para não atravessar parede
   if (solid(cellC(from.x), cellR(from.z)) && from.y < eaveOf(cellC(from.x), cellR(from.z))) from.copy(rig.position);
-  const vel = dir.multiplyScalar(15).add(V(0,3.5,0));
-  spawnNade(from, vel, { by:me.name, team:me.team, mine:true });
-  send('nade', { p:from.toArray(), v:vel.toArray() });
+  return { from, vel:dir.multiplyScalar(15).add(V(0,3.5,0)) };
+}
+function releaseNade(drop) {
+  const { from, vel } = nadeThrow(), left = Math.max(.05, NADE_FUSE - (cook?.t || 0));
+  if (drop) vel.set(0,0,0);
+  spawnNade(from, vel, { by:me.name, team:me.team, mine:true }).t = left;
+  send('nade', { p:from.toArray(), v:vel.toArray(), t:left });
+  endCook();
+}
+function endCook() {
+  cook = null; nadeArc.visible = false; cookEl.style.display = cookTxt.style.display = 'none'; $('nadeBtn').classList.remove('on');
+}
+function drawArc() {
+  const { from, vel } = nadeThrow(), a = nadeArc.geometry.attributes.position, p = from.clone(), h = .045;
+  let n = 0;
+  while (n < 40) {
+    a.setXYZ(n++, p.x, p.y, p.z);
+    vel.y -= NADE_G*h; p.addScaledVector(vel, h);
+    const c = cellC(p.x), r = cellR(p.z);
+    if (p.y < floorAt(p.x, p.z, p.y) + .1 || (solid(c,r) && p.y < eaveOf(c,r) - .15)) break;
+  }
+  a.needsUpdate = true; nadeArc.geometry.setDrawRange(0, n); nadeArc.visible = true;
+}
+function cookNade(dt) {
+  cook.t += dt;
+  if (!me.alive) return releaseNade(true), throwT = -1, throwArm.visible = false; // morreu com o pino puxado: a granada cai
+  if (cook.t >= NADE_FUSE) { // passou do limite: explode na mão
+    endCook(); throwT = -1; throwArm.visible = false;
+    explode({ mesh:new THREE.Group(), p:V(rig.position.x, jumpY + 1.2, rig.position.z), by:me.name, team:me.team, mine:true });
+    return;
+  }
+  const k = cook.t/NADE_FUSE, col = `hsl(${55*(1-k)} 100% 55%)`;
+  cookEl.style.display = cookTxt.style.display = 'block';
+  cookEl.style.background = `conic-gradient(${col} ${k*360}deg, #0006 0)`;
+  cookTxt.textContent = (NADE_FUSE - cook.t).toFixed(1) + 's'; cookTxt.style.color = col;
+  if (cook.t >= cook.tick) { beep(cook.t > NADE_FUSE-1 ? 1500 : 950, .05); cook.tick += cook.t > NADE_FUSE-1 ? .18 : .5; }
+  me.lastShot = performance.now() + 300; // não dispara enquanto segura a granada
+  if (throwT < .2) throwT = 0;
 }
 // quem pode ser atingido por uma granada do time `team`
 function nadeFoes(team) {
@@ -2285,16 +2335,29 @@ function boomFx(at) {
 function clearNades() {
   nades.splice(0).forEach(n => scene.remove(n.mesh));
   booms.splice(0).forEach(b => scene.remove(b.g));
-  throwT = -1; throwArm.visible = false; shake = 0; nadeLight.intensity = 0; renderer.domElement.style.transform = '';
+  endCook(); throwT = -1; throwArm.visible = false; shake = 0; nadeLight.intensity = 0; renderer.domElement.style.transform = '';
 }
 function updateNades(dt) {
-  if (throwT >= 0) { // puxa para trás, lança e abaixa a mão
-    const before = throwT; throwT += dt; drawT = 1; throwArm.visible = me.alive;
-    const back = Math.min(1, throwT/.2), go = clamp((throwT-.2)/.16, 0, 1), end = clamp((throwT-.36)/.2, 0, 1);
-    throwArm.position.set(.24 + .08*back - .22*go, -.2 + .12*back + .03*go - .4*end, -.55 + .14*back - .38*go);
+  if (throwT >= 0) {
+    drawT = 1; throwArm.visible = me.alive;
+    if (cook) cookNade(dt);
+    if (cook && throwT < .2 && cook.release && cook.t >= .35) throwT = .2; // soltou: começa o arremesso (depois do pino sair)
+    if (throwT >= .2) {
+      const before = throwT; throwT += dt;
+      if (cook && before < .3 && throwT >= .3 && me.alive) releaseNade();
+    }
+  }
+  if (throwT >= 0) {
+    const ct = cook ? cook.t : 9, ready = 1 - clamp((ct - .4)/.2, 0, 1); // primeiro as duas mãos no centro, depois o braço arma
+    const back = throwT >= .2 ? 1 : 1 - ready, go = clamp((throwT-.2)/.16, 0, 1), end = clamp((throwT-.36)/.2, 0, 1);
+    const front = throwT >= .2 ? 0 : ready;
+    throwArm.position.set((.24 + .03*back - .18*go)*(1-front) + .08*front, (-.2 + .12*back + .03*go - .4*end)*(1-front) - .13*front, (-.55 - .01*back - .26*go)*(1-front) - .5*front);
     throwArm.rotation.set(.85*back - 1.9*go, 0, -.25*back + .3*go);
+    const pull = clamp((ct - .14)/.22, 0, 1), away = clamp((ct - .36)/.22, 0, 1);
+    pinHand.visible = throwT < .2 && ct < .58; pinHand.position.set(-.09*pull - .2*away, -.02*pull - .3*away, .03*pull);
+    throwArm.getObjectByName('held').getObjectByName('pin').visible = ct < .14;
     throwArm.getObjectByName('held').visible = throwT < .3;
-    if (before < .3 && throwT >= .3 && me.alive) releaseNade();
+    if (cook && throwT < .3) drawArc(); else nadeArc.visible = false;
     if (throwT > .56) { throwT = -1; throwArm.visible = false; }
   }
   for (let i=nades.length-1;i>=0;i--) {
@@ -2643,7 +2706,7 @@ function bind(r) {
     if (alive && !b.alive) send('kill', { killer:m.peer, kn:String(d.by).slice(0,14), vn:b.name, bot:1 });
   });
   r.on('nade', m => { const d = m.data; if (m.sameTab || !d || !Array.isArray(d.p) || !Array.isArray(d.v)) return;
-    spawnNade(V(...d.p.slice(0,3).map(x => num(x))), V(...d.v.slice(0,3).map(x => clamp(num(x),-25,25))), { ghost:true, from:m.peer }); });
+    const g = spawnNade(V(...d.p.slice(0,3).map(x => num(x))), V(...d.v.slice(0,3).map(x => clamp(num(x),-25,25))), { ghost:true, from:m.peer }); if (d.t) g.t = clamp(num(d.t), .05, 3) + .4; });
   r.on('boom', m => { const d = m.data; if (m.sameTab || !d || !Array.isArray(d.p)) return;
     const i = nades.findIndex(n => n.ghost && n.from === m.peer), at = V(...d.p.slice(0,3).map(x => num(x)));
     if (i >= 0) scene.remove(nades.splice(i,1)[0].mesh); boomFx(at); });
@@ -2751,8 +2814,11 @@ press('reloadBtn', reload);
 press('swapBtn', () => { if (!me.alive) return; const L = loadout(); me.gun = L[(L.indexOf(me.gun)+1) % L.length]; me.reloadAt = 0; ui(); });
 const setCrouch = on => { crouch = on; $('crouchBtn').classList.toggle('on', on); };
 press('crouchBtn', () => setCrouch(!crouch));
-press('nadeBtn', () => throwNade());
-addEventListener('keydown', e => { if (e.code === 'KeyG' && inGame && e.target.tagName !== 'INPUT') throwNade(); });
+lookPad($('nadeBtn')); // dá para mirar arrastando o dedo enquanto segura
+press('nadeBtn', e => { $('nadeBtn').setPointerCapture(e.pointerId); throwNade(e.pointerId); });
+['pointerup','pointercancel','lostpointercapture'].forEach(n => $('nadeBtn').addEventListener(n, e => releaseNadeBtn(e.pointerId)));
+addEventListener('keydown', e => { if (e.code === 'KeyG' && !e.repeat && inGame && e.target.tagName !== 'INPUT') throwNade(); });
+addEventListener('keyup', e => { if (e.code === 'KeyG') releaseNadeBtn(); });
 press('runBtn', () => { run = !run; $('runBtn').classList.toggle('on', run); });
 function jump() { jumpAsk = 0; setCrouch(false); jumpV = PW.jump ? 11 : 5; jumpY += .001; }
 // toque um pouco antes de encostar no chão também vale (fica guardado por 0,18 s)
@@ -2920,14 +2986,16 @@ function mapBag() {
   s = { bag:Array.isArray(s?.bag) ? s.bag.filter(i => all.includes(i)) : [], last:s?.last ?? -1 };
   if (!s.bag.length) {
     s.bag = all.map(i => [Math.random(), i]).sort((a,b) => a[0]-b[0]).map(x => x[1]);
-    if (s.bag[0] === s.last && s.bag.length > 1) s.bag.push(s.bag.shift());
   }
+  // o próximo nunca é o mapa da partida anterior
+  if (s.bag[0] === s.last) { if (s.bag.length > 1) s.bag.push(s.bag.shift()); else if (all.length > 1) s.bag = all.filter(i => i !== s.last).sort(() => Math.random() - .5); }
   return s;
 }
 const saveBag = s => { try { localStorage.setItem('arena_bag', JSON.stringify(s)); } catch (e) {} };
 function peekMap() { const s = mapBag(); saveBag(s); return s.bag[0] ?? 0; }
 function noteMap(i) { const s = mapBag(); if (s.last === +i) return; s.bag = s.bag.filter(x => x !== +i); s.last = +i; saveBag(s); }
-function pickMap() { const m = peekMap(); noteMap(m); return m; }
+// avoid: últimos mapas dos outros jogadores da partida, para ninguém repetir
+function pickMap(avoid=[]) { peekMap(); const s = mapBag(), ok = s.bag.filter(i => i !== s.last), m = ok.find(i => !avoid.includes(i)) ?? ok[0] ?? s.bag[0] ?? 0; noteMap(m); return m; }
 // troca o cenário sem sair da partida
 function changeMap(i) {
   if (!inGame || i == null || String(i) === picks.map || !playable().includes(+i)) return;
@@ -2950,7 +3018,7 @@ function mmStop() {
 async function mmStart(n) {
   if (mm || inGame) return;
   checkSeason();
-  const t = mm = { n, since:Date.now(), me:{ q:1, id:pid, n:$('nick').value.trim().slice(0,14) || 'Jogador', p:rank.pts, s:Date.now(), ack:'', m:null }, list:[], start:0 };
+  const t = mm = { n, since:Date.now(), me:{ q:1, id:pid, n:$('nick').value.trim().slice(0,14) || 'Jogador', p:rank.pts, s:Date.now(), ack:'', m:null, lm:mapBag().last }, list:[], start:0 };
   mmShow('PROCURANDO PARTIDA RANQUEADA', 'Conectando...');
   try {
     const api = await roomApi; if (!api) throw 0;
@@ -2984,7 +3052,7 @@ function mmTick(t) {
     const free = t.list.filter(x => x.id !== pid && !x.ack);
     if (!m && (free.length >= need-1 || (free.length && Date.now() - t.since >= 20000))) {
       const group = [t.me, ...free.sort((a,b) => Math.abs(a.p - t.me.p) - Math.abs(b.p - t.me.p)).slice(0, need-1)].sort((a,b) => b.p - a.p);
-      t.me.m = { id:pid + Date.now(), map:pickMap(), go:false, players:group.map((x,i) => [x.id, [0,1,1,0][i%4], x.n]) };
+      t.me.m = { id:pid + Date.now(), map:pickMap(group.map(x => x.lm)), go:false, players:group.map((x,i) => [x.id, [0,1,1,0][i%4], x.n]) };
       t.me.ack = t.me.m.id; say();
     } else if (m && !m.go && m.players.every(p => find(p[0]).ack === m.id)) { m.go = true; say(); }
   }
@@ -3168,7 +3236,7 @@ async function checkElite() {
   rk();
 }
 $('rankBtn').addEventListener('click', async () => { await checkElite(); showRank(); });
-roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v33' : 'Online indisponível neste acesso. Use o treino com bots.');
+roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v34' : 'Online indisponível neste acesso. Use o treino com bots.');
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
   clearNades(); fxReset(); walked.clear();
@@ -3964,7 +4032,7 @@ function step(dt, now) {
   drawMini(now);
   updateTracers(dt);
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v33' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v34' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function applyPerf() {
   if (world?.userData.dust) world.userData.dust.visible = perf < 2;
