@@ -946,7 +946,7 @@ function buildWorld() {
 // cenário fora da arena: montanhas, torres, depósitos; poeira e fumaça em Alta/Ultra
 function scenery() {
   const q = +cfg.q; if (q < 2) return;
-  const k = kit(), rx = W*S/2, rz = H*S/2, at = (a,d) => [Math.cos(a)*(rx+d), Math.sin(a)*(rz+d)];
+  const k = kit(), rx = W*S/2, rz = H*S/2, at = (a,d) => { const c = Math.cos(a), s = Math.sin(a), t = 1/Math.max(Math.abs(c)/(rx+d), Math.abs(s)/(rz+d)); return [c*t, s*t]; }; // sobre um retângulo: em círculo os enfeites dos cantos caíam dentro da arena
   for (let i=0;i<(q>2?18:10);i++) { const [x,z] = at(i*.71, rnd(34,48)), h = rnd(9,20); k.cyl(rnd(.5,2), rnd(9,15), h, mapId === 3 ? 0x8d7d6c : 0x66736f, [x,h/2-.5,z], [0,rnd(0,3),0], [1,1,1], 7); }
   if (mapId === 2 || mapId === 4) for (let i=0;i<4;i++) { const [x,z] = at(i*Math.PI/2+.6, 9);
     [-1,1].forEach(a => [-1,1].forEach(b => k.box(.18,5,.18,0x4a4f45,[x+a*.9,2.5,z+b*.9])));
@@ -4525,21 +4525,7 @@ const zap=document.createElement('button'),menu=document.createElement('div');za
 zap.style.cssText='position:fixed;top:140px;left:calc(env(safe-area-inset-left,0px) + 10px);z-index:80;width:48px;height:48px;border-radius:50%;border:2px solid #d4af37;background:#000c;font-size:20px;display:none';
 menu.style.cssText='position:fixed;top:140px;left:calc(env(safe-area-inset-left,0px) + 66px);z-index:80;width:min(312px,calc(50vw - 70px));max-height:max(98px,calc(100vh - 270px));box-sizing:border-box;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));align-content:start;overflow:auto;touch-action:pan-y;background:#090909ee;border:1px solid #d4af37;border-radius:10px;padding:6px;display:none;gap:4px';
 document.body.append(zap,menu);
-function identificar() {
-  const ray = new THREE.Raycaster(), hits = []; ray.setFromCamera({ x:0, y:0 }, camera);
-  scene.updateMatrixWorld(true);
-  scene.traverseVisible(o => { if (o.isMesh) THREE.Mesh.prototype.raycast.call(o, ray, hits); }); // inclui peças que ignoram tiro
-  hits.sort((x,y) => x.distance - y.distance);
-  const h = hits[0]; if (!h) return alert('Nada na mira.');
-  const o = h.object, g = o.geometry, m = [].concat(o.material)[0], w = o.getWorldScale(new THREE.Vector3()), pais = [];
-  for (let p = o.parent; p && p !== scene; p = p.parent) pais.push(p.name || p.type);
-  g.computeBoundingBox(); const t = g.boundingBox.getSize(new THREE.Vector3()).multiply(w);
-  alert(['MANDE UM PRINT DISTO', 'forma ' + g.type + (o.isInstancedMesh ? ' (instanciado)' : ''), 'tamanho ' + [t.x,t.y,t.z].map(v => v.toFixed(2)).join(' x '),
-    'cor #' + (m.color ? m.color.getHexString() : '-') + (m.map ? ' com textura' : ' sem textura') + ' · ' + m.type,
-    'ponto ' + h.point.toArray().map(v => v.toFixed(1)).join(', '), 'mapa ' + mapId + ' · dentro de ' + pais.join(' > ')].join('\n'));
-}
 function powers(){menu.textContent='';
- setTimeout(() => { const b = btn('🔍 O que é isso?', identificar, menu); b.style.cssText = 'min-height:42px;font-size:10px;background:#161616;color:#f3e9c8;border:1px solid #806a20;border-radius:6px'; });const item=(t,f,on)=>{const b=btn(t,f,menu);b.style.cssText='min-height:42px;font-size:10px;padding:2px;margin:0;overflow:hidden;border:1px solid #806a20;border-radius:6px;background:'+(on?'#d4af37;color:#000':'#161616;color:#f3e9c8')};
  const can=srv.powers||[];
  [['inv','👻 Invisível'],['speed','⚡ Veloz'],['jump','🦘 Superpulo'],['god','🛡 Invencível'],['regen','❤ Regen.'],['vision','👁 Visão'],['ammo','∞ Munição'],['reload','↻ Recarga'],['esp','◎ ESP'],['fly','🕊 Voar'],['aim','🎯 Aimbot'],['spec','🎥 Espectador']].filter(([k])=>can.includes(k)).forEach(([k,t])=>item(t,()=>{if((ranked||matched)&&!PW[k])feed(matched?.bot?'Contra bots: a partida continua valendo pontos':'Contra jogadores reais, habilidades não valem pontos');NET.api?.power(k,!PW[k])},PW[k]));
  if(PW.aim&&can.includes('aim'))item('🎯 Força '+Math.round(aimPow*100)+'%',()=>{aimPow=aimPow>=1?.25:aimPow+.25;try{localStorage.setItem('arena_aim',aimPow)}catch(e){}powers()});
