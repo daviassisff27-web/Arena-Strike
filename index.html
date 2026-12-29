@@ -1449,6 +1449,17 @@ for (const [kind, list] of Object.entries(PARTS)) {
   
   if (kind === 'awm') [-.09,.09].forEach(z => add(new THREE.BoxGeometry(.022,.05,.028), partMats[0], 0, .02, z)); // suportes da luneta
   if (['awm','kar98k','barrett'].includes(kind)) g.userData.sightY = .065;
+  else if (kind === 'ak47') { // trilho e mira ponto vermelho da AK-47 encaixados no tampo do receptor
+    const top = list[0][3] + list[0][1]/2, railTop = top + .012, z0 = -.02, yWin = railTop + .045;
+    const box = (w,h,d,y,z,x=0) => { add(new THREE.BoxGeometry(w,h,d), partMats[0], x, y, z); g.children[g.children.length-1].userData.metal = true; };
+    box(.042, .008, .24, top + .004, -.01);                                           // trilho apoiado no tampo do receptor
+    for (let i=0;i<7;i++) box(.048, .004, .012, top + .01, -.1 + i*.03);              // encaixes do trilho
+    box(.054, .01, .07, railTop + .005, z0);                                          // base de fixação presa ao trilho
+    box(.054, .021, .034, railTop + .0205, z0);                                       // corpo inferior da mira
+    box(.006, .028, .034, yWin, z0, -.024); box(.006, .028, .034, yWin, z0, .024);     // laterais simétricas
+    box(.054, .006, .034, yWin + .017, z0);                                           // tampa superior nivelada
+    g.userData.sightY = yWin;                                                        // centro óptico da janela, no eixo central x = 0
+  }
   else { // mira de ponto vermelho acima da peça mais alta da arma, para nada tampar o alvo
     const sy = Math.max(...list.map(([w,h,d,y]) => y + h/2)) + .048;
     add(new THREE.BoxGeometry(.022, .024, .05), partMats[0], 0, sy-.04, 0);
