@@ -47,6 +47,7 @@ function invOf(u){
   for(const k of u.items||[]){const [t,i]=k.split(':');if((t==='ch'||t==='sk')&&!u.inv[t].includes(+i))u.inv[t].push(+i)}
   return u.inv;
 }
+const fixLoad=v=>String(v||'').replace(/[^a-z0-9,]/g,'').slice(0,40).split(',').map(k=>({ak:'ak47',ma:'m4a1',mp:'mp5'})[k]||k).join(',');
 const invView=u=>{const v=invOf(u);return {boxes:v.boxes,ch:v.ch,sk:v.sk,migrated:!!v.migrated}};
 function openBox(u){
   const inv=invOf(u),left=['ch','sk'].flatMap(type=>RAR[type].map((rar,id)=>({type,id,rar}))).filter(x=>!inv[x.type].includes(x.id));
@@ -138,9 +139,9 @@ const server=http.createServer(async(q,res)=>{
   const url=q.url.split('?')[0], out=(c,o)=>{res.writeHead(c,{'content-type':'application/json'});res.end(JSON.stringify(o))};
   if(['/api/shop','/api/buy','/api/admin'].includes(url)){const me=who(String(q.headers.authorization).replace('Bearer ',''));return me?shopApi(q,url,me,out).catch(e=>{console.error(e);out(500,{error:'Erro no servidor.'})}):out(401,{error:'Entre na sua conta.'})}
   if(url==='/api/equip'){const me=who(String(q.headers.authorization).replace('Bearer ',''));if(!me)return out(401,{error:'Entre na sua conta.'});const u=db[me];
-    if(q.method!=='POST')return out(200,{eq:u.eq||null});
+    if(q.method!=='POST')return out(200,{eq:u.eq?{...u.eq,load:fixLoad(u.eq.load)}:null});
     let body='';q.on('data',c=>{body+=c;if(body.length>500)q.destroy()});return q.on('end',async()=>{try{const d=JSON.parse(body),inv=invOf(u);
-      u.eq={ch:inv.ch.includes(+d.ch)?+d.ch:0,sk:inv.sk.includes(+d.sk)?+d.sk:0,load:String(d.load||'').replace(/[^a-z,]/g,'').slice(0,40)};await save();out(200,{eq:u.eq})}catch{out(400,{error:'Dados inválidos.'})}})}
+      u.eq={ch:inv.ch.includes(+d.ch)?+d.ch:0,sk:inv.sk.includes(+d.sk)?+d.sk:0,load:fixLoad(d.load)};await save();out(200,{eq:u.eq})}catch{out(400,{error:'Dados inválidos.'})}})}
   if(url==='/api/config')return out(200,cfg());
   if(url==='/api/top'){const me=who(String(q.headers.authorization).replace('Bearer ',''));if(!me)return out(401,{error:'Entre na sua conta.'});
     const all=Object.keys(db).map(n=>({n,id:db[n].uid,pts:user(n).pts,w:db[n].w,l:db[n].l})).sort((a,b)=>b.pts-a.pts).map((u,i)=>{const elite=i<100&&u.pts>=2500;return {...u,n:(BADGE[roleOf(u.n)]||'')+(elite?'★ ':'')+u.n,elite,pos:i+1,me:u.n===me}});
@@ -294,13 +295,34 @@ function clientMods(){
     if(!was)return;if(typeof PW!=='undefined')delete PW.fly;window.flyOff?.();jumpY=jumpV=0;rig.position.y=eye};
   let was=false;setInterval(()=>{if(!inGame||!was)off();was=inGame},150);
   if(typeof endMatch==='function'){const end=endMatch;endMatch=function(...a){off();return end(...a)}}
-  // equipamento salvo na conta
-  const token=localStorage.getItem('arena_token');if(!token)return;
-  const api=body=>fetch('/api/equip',{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token},body}).then(r=>{if(!r.ok)throw 0;return r.json()});
+  // equipamento salvo na conta: grava na hora da troca e tenta de novo se a internet falhar
+  const tk=()=>localStorage.getItem('arena_token')||'';
+  const api=body=>fetch('/api/equip',{method:body?'POST':'GET',keepalive:true,headers:{Authorization:'Bearer '+tk()},body}).then(r=>{if(!r.ok)throw 0;return r.json()});
   const now=()=>JSON.stringify({ch:+cfg.ch||0,sk:+cfg.sk||0,load:cfg.load||''});
-  let last='';
-  api().then(({eq})=>{if(eq){cfg.ch=eq.ch;cfg.sk=eq.sk;if(eq.load)cfg.load=eq.load;keep();refresh();last=now()}
-    setInterval(()=>{const v=now();if(v!==last)api(v).then(()=>last=v).catch(()=>{})},3000)}).catch(()=>{});
+  let user='',last='',busy=false;
+  // marca no aparelho o que o servidor ainda não confirmou
+  const mark=(u,v)=>{try{localStorage.setItem('arena_eqp',JSON.stringify({u,v}))}catch{}};
+  const pend=()=>{try{return JSON.parse(localStorage.getItem('arena_eqp'))}catch{return null}};
+  const send=async(u,v)=>{mark(u,v);await api(v);last=v;if(now()===v)localStorage.removeItem('arena_eqp')};
+  const show=eq=>{cfg.ch=eq.ch;cfg.sk=eq.sk;if(eq.load)cfg.load=eq.load;keep();
+    const gk=loadout()[0];picks.gun=showGun=gk;
+    document.querySelectorAll('.seg[data-k=gun] button').forEach(b=>b.classList.toggle('sel',b.dataset.v===gk));gunStats(gk);refresh();
+    window.drawLoadout?.()};
+  const sync=async()=>{
+    const u=tk().split('.')[0];if(!u||busy)return;busy=true;
+    try{
+      if(u!==user){
+        const before=now();
+        if(pend()?.u===u){await send(u,before);show(JSON.parse(before))}
+        else{const {eq}=await api();
+          if(eq&&now()===before){show(eq);last=now()}else await send(u,now())}
+        user=u;
+      }else if(now()!==last)await send(u,now());
+    }catch{}finally{busy=false}
+  };
+  sync();setInterval(sync,500);
+  document.addEventListener('click',()=>setTimeout(sync,0));
+  addEventListener('pagehide',()=>{const u=tk().split('.')[0];if(u&&u===user&&now()!==last){const v=now();mark(u,v);api(v).catch(()=>{})}});
 }
 const PATCH=[
   // lobby: sai o JOGAR da esquerda; o amarelo abre todos os modos
