@@ -1305,7 +1305,7 @@ function buildGunModel(kind, bare) {
     }, false);
     [-1,1].forEach(x => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.25,.062), new THREE.MeshPhongMaterial({ map:art, shininess:30 })); m.rotation.y = x*HALF; m.position.set(x*.0415,.01,.005); g.add(m); });
     // pump with vertical grip and the left hand, moved together when cycling
-    const pm = kit(), pmm = kit(), glove = 0x3a3f45;
+    const pm = kit(), pmm = kit(), glove = 0x202224;
     pm.box(.066,.056,.17,rust,[0,-.022,-.31]).box(.07,.014,.13,black,[0,-.052,-.31]);
     for (let i=0;i<5;i++) [-1,1].forEach(x => pm.box(.004,.04,.012,black,[x*.034,-.02,-.25-i*.028]));
     pm.box(.03,.03,.07,black,[-.045,-.012,-.4]).cyl(.009,.009,.012,0x8fd0ff,[-.045,-.012,-.44],[HALF,0,0]); // side light
@@ -1313,7 +1313,7 @@ function buildGunModel(kind, bare) {
     if (!bare) {
     for (let i=0;i<4;i++) { const y = -.085-i*.024; pmm.limb([-.036,y,-.29],[-.012,y,-.335],.013,.012,glove).limb([-.012,y,-.335],[.028,y-.004,-.31],.012,.011,glove); }
     pmm.ball(.042,glove,[-.03,-.115,-.28],[.8,1.2,1.1]).limb([-.03,-.1,-.27],[.02,-.075,-.285],.016,.013,glove)
-      .limb([-.035,-.135,-.27],[-.09,-.19,-.2],.034,.04,glove).limb([-.09,-.19,-.2],[-.3,-.36,.1],.048,.066,0x55663a);
+      .limb([-.035,-.135,-.27],[-.09,-.19,-.2],.034,.04,glove).limb([-.09,-.19,-.2],[-.3,-.36,.1],.048,.066,0x5a5340);
     }
     const pump = new THREE.Group(); pump.name = 'pump'; pump.add(pm.mesh(metalMat), pmm.mesh(matteMat)); g.add(pump);
   } else if (kind === 'deagle') {
@@ -1382,7 +1382,7 @@ function buildGunModel(kind, bare) {
   }
 
   // gloved hands with fingers, and sleeves
-  const glove = 0x2c3128, pad = 0x171a15, sleeve = 0x55663a, cuff = 0x3c4a28;
+  const glove = 0x202224, pad = 0x0e0f10, sleeve = 0x5a5340, cuff = 0x2e2b22;
   const hand = (x,y,z,mirror) => {
     if (bare) return;
     matte.ball(.04,glove,[x+.014*mirror,y,z+.012],[.85,1.05,1.2]).box(.012,.045,.06,pad,[x+.043*mirror,y+.004,z+.01]);
@@ -1392,7 +1392,8 @@ function buildGunModel(kind, bare) {
   const arm = (from,to) => {
     if (bare) return;
     const mid = from.map((v,i) => v + (to[i]-v)*.22);
-    matte.limb(from,mid,.032,.038,glove).limb(mid,to,.047,.064,sleeve).limb(mid, mid.map((v,i) => v + (to[i]-v)*.09), .051, .052, cuff);
+    const at = f => mid.map((v,i) => v + (to[i]-v)*f);
+    matte.limb(from,mid,.032,.038,glove).ball(.039,glove,mid).limb(mid,to,.045,.068,sleeve).limb(mid,at(.09),.05,.051,cuff).limb(at(-.03),at(.015),.043,.043,pad).limb(at(.38),at(.43),.06,.062,cuff).ball(.06,sleeve,at(.55));
   };
   const gz = kind === 'deagle' ? .11 : kind === 'ump' ? .12 : .165;
   hand(.006,-.125,gz,1); arm([.026,-.15,gz+.05], [.13,-.34,gz+.34]);
@@ -1430,7 +1431,10 @@ const PARTS = {
   mac10: [[.07,.09,.24,-.035,0,0],[.04,.24,.055,-.18,.14,0],[.035,.035,.09,-.025,-.16,0],[.05,.02,.04,.02,-.02,0]]
 };
 const partMats = [0x2b2f36,0x8a4f23,0x4b6340,0xb89a62].map((color,i) => new THREE.MeshPhongMaterial({ color, shininess:i ? 15 : 70 }));
-const gloveMat = new THREE.MeshPhongMaterial({ color:0x23262b }), sleeveMat = new THREE.MeshPhongMaterial({ color:0x34507a });
+const camo = document.createElement('canvas'); camo.width = camo.height = 128;
+{ const c = camo.getContext('2d'); c.fillStyle = '#5a5340'; c.fillRect(0,0,128,128);
+  for (let i=0;i<90;i++) { c.fillStyle = ['#6d654c','#454030','#4d5238'][i%3]; c.beginPath(); c.ellipse((i*53)%128, (i*89)%128, 5+i%9, 3+i%5, i, 0, 7); c.fill(); } }
+const gloveMat = new THREE.MeshPhongMaterial({ color:0x202224, shininess:18 }), sleeveMat = new THREE.MeshPhongMaterial({ map:new THREE.CanvasTexture(camo), shininess:4 });
 for (const [kind, list] of Object.entries(PARTS)) {
   const g = new THREE.Group();
   const add = (geo, mat, x, y, z, rx=0, ry=0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.rotation.set(rx,ry,0); m.frustumCulled = false; g.add(m); };
@@ -1451,6 +1455,7 @@ for (const [kind, list] of Object.entries(PARTS)) {
   for (let i=0;i<3;i++) limb(gloveMat, [.04,-.095-i*.026,.135], [-.022,-.1-i*.026,.118], .013, .012);
   limb(gloveMat, [.034,-.078,.14], [.012,-.082,.07], .012, .01);
   limb(gloveMat, [.028,-.135,.175], [.07,-.17,.235], .036, .038);
+  limb(gloveMat, [.058,-.158,.214], [.082,-.19,.262], .044, .046); limb(gloveMat, [.118,-.238,.344], [.128,-.254,.368], .061, .063);
   limb(sleeveMat, [.065,-.166,.228], [.2,-.36,.62], .043, .075);
   // mão esquerda: apoia por baixo do guarda-mão, na frente da arma
   const fz = clamp(list[0][4] - list[0][2]/2 + .06, -.26, -.07), fy = list[0][3] - list[0][1]/2 - .02;
@@ -1458,6 +1463,7 @@ for (const [kind, list] of Object.entries(PARTS)) {
   for (let i=0;i<4;i++) limb(gloveMat, [.028,fy,fz-.034+i*.022], [.042,fy+.05,fz-.034+i*.022], .012, .011);
   limb(gloveMat, [-.035,fy,fz+.02], [-.045,fy+.055,fz-.025], .014, .012);
   limb(gloveMat, [-.02,fy-.008,fz+.02], [-.07,fy-.05,fz+.09], .034, .037);
+  limb(gloveMat, [-.056,fy-.038,fz+.072], [-.082,fy-.072,fz+.12], .043, .045);
   limb(sleeveMat, [-.064,fy-.045,fz+.082], [-.3,-.37,.45], .042, .075);
   if (kind === 'awm') [-.09,.09].forEach(z => add(new THREE.BoxGeometry(.022,.05,.028), partMats[0], 0, .02, z)); // suportes da luneta
   if (['awm','kar98k','barrett'].includes(kind)) g.userData.sightY = .065;
@@ -2625,7 +2631,7 @@ $('train').addEventListener('click', () => { ranked = false; }, true);
 
 // ---------- quick match: one button, finds whoever is playing; bots while alone ----------
 let qs = null, quickOld = null;
-const SEARCH_MS = 8000;
+const SEARCH_MS = 20000;
 function quickStop() {
   if (!qs) return;
   clearInterval(qs.timer); qs.room?.leave().catch(() => {}); qs = null; $('mm').style.display = 'none';
@@ -3069,7 +3075,16 @@ function domStop() {
   dom.on = false; dom.solo = false; dom.net = null; dom.len = 600; picks.mode = dom.oldMode; domHud.style.display = 'none';
   dom.zones.forEach(z => scene.remove(z.mesh)); dom.zones = [];
 }
-window.domStart = kind => {
+window.domStart = kind => esperar(() => domEntrar(kind));
+let espera = 0;
+function esperar(entrar) {
+  if (espera || mm || qs || inGame) return;
+  const fim = Date.now() + 20000, parar = () => { clearInterval(espera); espera = 0; $('mm').style.display = 'none'; };
+  const mostra = () => mmShow('PREPARANDO PARTIDA', `Começa com bots em ${Math.max(0, Math.ceil((fim - Date.now())/1000))} s`);
+  $('mmCancel').textContent = 'CANCELAR'; $('mmCancel').addEventListener('click', parar, { once:true }); mostra();
+  espera = setInterval(() => { if (inGame) return parar(); if (Date.now() < fim) return mostra(); parar(); entrar(); }, 500);
+}
+function domEntrar(kind) {
   domStop(); dom.kind = kind; const old = picks.mode; picks.mode = '4'; $('train').click();
   dom.oldMode = old; dom.on = true;
   dom.zones = (kind === 'elim' ? [] : domPoints()).map((pos, i) => {
