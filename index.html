@@ -950,6 +950,28 @@ const glowMat = new THREE.MeshBasicMaterial({ vertexColors:true });
 // third person weapons: muzzle position and arm pose
 const HELD = { scar:{}, ump:{}, deagle:{ pistol:true }, doze:{} };
 
+// cinemática inversa de dois ossos: acha o cotovelo entre o ombro e a mão
+const ikDir = V(), ikPole = V(), ikX = V(), ikY = V(), ikElbow = V(), ikHand = V(), ikM = new THREE.Matrix4(), ikUp = V(0,1,0);
+function solveElbow(out, s, h, a1, a2, pole) {
+  const d = Math.min(a1 + a2 - .002, Math.max(.05, s.distanceTo(h)));
+  ikDir.subVectors(h, s).normalize();
+  const x = (a1*a1 - a2*a2 + d*d) / (2*d), y = Math.sqrt(Math.max(0, a1*a1 - x*x));
+  ikPole.copy(pole).addScaledVector(ikDir, -pole.dot(ikDir)).normalize();
+  return out.copy(s).addScaledVector(ikDir, x).addScaledVector(ikPole, y);
+}
+function aimBone(m, from, to) { // peça construída ao longo de +z, sem torcer
+  m.position.copy(from); ikDir.subVectors(to, from).normalize();
+  ikX.crossVectors(ikUp, ikDir).normalize(); ikY.crossVectors(ikDir, ikX);
+  m.quaternion.setFromRotationMatrix(ikM.makeBasis(ikX, ikY, ikDir));
+}
+const ikShoulderL = V(.26,.03,0), ikPoleL = V(.6,-1,-.1), ikHip = V(.17,-.36,.14), ikMag = V(), ikTo = V();
+function poseLeft(u, hand) {
+  const k = u.ik;
+  solveElbow(ikElbow, ikShoulderL, hand, k.a1, k.a2, ikPoleL);
+  aimBone(u.armMeshes[1], ikShoulderL, ikElbow);
+  aimBone(u.armMeshes[2], ikElbow, hand);
+}
+
 // swaps the weapon and the arm pose; arm meshes stay hittable
 const gunBase = {};
 // um molde por arma, sem as mãos; as cópias dividem a mesma geometria
@@ -982,18 +1004,30 @@ function setHeld(g, kind, sk=g.userData.sk) {
   const owner = u.armMeshes.length ? u.armMeshes[0].userData : {};
   u.armMeshes.forEach(m => { u.parts.splice(u.parts.indexOf(m), 1); free(m); });
   u.gunMeshes.forEach(m => m.parent.remove(m));
-  const sides = [ // shoulder, elbow, hand
-    P.pistol ? [[-.26,.03,0],[-.22,-.14,.24],[-.035,-.13,.48]] : [[-.26,.03,0],[-.29,-.18,.1],[-.05,-.12,.34]],
-    P.pistol ? [[.26,.03,0],[.22,-.14,.24],[.04,-.14,.47]] : [[.26,.03,0],[.24,-.15,.26],[.04,-.065,kind === 'doze' ? .82 : .7]]];
-  // model faces +z, so its right hand is on -x
-  u.armMeshes = sides.map(([s,e,h], i) => {
-    const k = kit().ball(.1,C.suit,s).limb(s,e,.082,.064,C.suit).limb(e,h,.064,.046,C.sleeve)
-      .ball(.064,C.glove,h,[1,.85,1.2]).ball(.07,C.gear,e,[1,1,1],8);
-    k.ball(.112,u.team,[s[0]*1.04,s[1]+.035,s[2]],[1,.62,1],10); // team shoulder pad
-    if (C.accent) k.limb([s[0]*1.08,s[1]-.07,s[2]+.03],[e[0]*1.06,e[1]+.03,e[2]+.02],.025,.022,C.accent);
+  // mãos presas à arma e cotovelos resolvidos por cinemática inversa (model faces +z, so its right hand is on -x)
+  const front = -new THREE.Box3().setFromObject(gunTemplate(kind)).min.z, pistol = P.pistol || kind === 'mac10';
+  const sR = V(-.26,.03,0), sL = V(.26,.03,0);
+  const hR = pistol ? V(-.035,-.13,.48) : V(-.05,-.12,.36);
+  const hL = pistol ? V(.012,-.14,.47) : V(-.02,-.075, kind === 'doze' ? .82 : clamp(.53 + front*.86, .5, .645));
+  const bones = (s, h) => { const k = Math.max(1, s.distanceTo(h)/.71); return [.34*k, .38*k]; };
+  const eR = solveElbow(V(), sR, hR, ...bones(sR, hR), V(-.55,-1,-.15)), [a1, a2] = bones(sL, hL);
+  const arm = (parent, draw) => {
+    const k = kit(); draw(k);
     const m = k.mesh(camoMat); Object.assign(m.userData, owner, { head:false });
-    (i ? u.left : u.arms).add(m); u.parts.push(m); return m;
-  });
+    parent.add(m); u.parts.push(m); return m;
+  };
+  const pad = (k, x) => k.ball(.1,C.suit,[0,0,0]).ball(.112,u.team,[x,.035,0],[1,.62,1],10); // ombro com a cor do time
+  const stripe = (k, a, b) => { if (C.accent) k.limb([a[0]*1.04,a[1]+.05,a[2]],[b[0],b[1]+.05,b[2]],.022,.02,C.accent); };
+  u.armMeshes = [
+    arm(u.arms, k => { const s = sR.toArray(), e = eR.toArray(), h = hR.toArray();
+      k.ball(.1,C.suit,s).limb(s,e,.082,.064,C.suit).limb(e,h,.064,.046,C.sleeve).ball(.064,C.glove,h,[1,.85,1.2]).ball(.07,C.gear,e,[1,1,1],8)
+        .ball(.112,u.team,[s[0]*1.04,s[1]+.035,s[2]],[1,.62,1],10);
+      stripe(k, s, e); }),
+    // braço esquerdo em duas peças que se movem (recarga e pump)
+    arm(u.left, k => { pad(k, .01); k.limb([0,0,0],[0,0,a1],.082,.064,C.suit); stripe(k, [0,0,.04], [0,0,a1-.04]); }),
+    arm(u.left, k => k.ball(.07,C.gear,[0,0,0],[1,1,1],8).limb([0,0,0],[0,0,a2],.064,.046,C.sleeve).ball(.064,C.glove,[0,0,a2],[1.2,.85,1]))];
+  u.ik = { a1, a2, hold:hL, pistol };
+  poseLeft(u, hL);
   const w = worldGun(kind, sk);
   u.gunMeshes = [w]; u.arms.add(w); u.pump = w.getObjectByName('pump') || null;
   u.flash.position.set(-.043, .04, w.userData.muzzle + .04);
@@ -1160,11 +1194,16 @@ function animate3(g, dt, moving, speed, crouch, slide, alive, aim=false, reloadi
   u.neck.rotation.z = -.14*u.aim;
   const pump = u.pump && u.fireT < .5 && u.fireT > .15 && !reloading ? Math.sin(Math.PI*(.5-u.fireT)/.35)*.1 : 0;
   if (u.pump) u.pump.position.z = pump;
-  const pivot = V(.26,.03,0); u.left.rotation.set(hand*.75, -hand*.18, 0);
-  u.left.position.copy(pivot).sub(pivot.clone().applyEuler(u.left.rotation)); u.left.position.z -= pump;
+  // mão esquerda: arma → carregador → bolso do colete → carregador → arma
+  const k = u.ik;
+  ikMag.set(-.04, k.pistol ? -.2 : -.15, k.pistol ? .46 : .6);
+  if (u.gun === 'doze') ikMag.set(-.03, -.09, .58); // cartuchos entram por baixo
+  ikTo.copy(ikMag).lerp(ikHip, hand/Math.max(u.rel, .001));
+  ikHand.copy(k.hold).lerp(ikTo, u.rel); ikHand.z -= pump;
+  poseLeft(u, ikHand);
   if (!u.magazine) u.magazine = new THREE.Mesh(new THREE.BoxGeometry(.05,.16,.08), new THREE.MeshPhongMaterial({ color:0x23272e, shininess:60 }));
   if (u.magazine.parent !== u.left) u.left.add(u.magazine);
-  u.magazine.position.set(.045,-.15,u.gun === 'deagle' ? .47 : .58); u.magazine.visible = u.rel > .5 && u.gun !== 'doze';
+  u.magazine.position.copy(ikHand); u.magazine.position.y += .07; u.magazine.visible = u.rel > .5 && u.gun !== 'doze';
   if (!amp && !reloading) { u.arms.rotation.x += Math.sin(u.t*1.7)*.025; u.arms.rotation.y += Math.sin(u.t*.9)*.03; }
 }
 function shootAnim(g) { const u = g.userData; u.kick = u.gun === 'doze' ? .34 : .22; u.flashT = .06; u.fireT = u.gun === 'doze' ? .75 : .6; }
@@ -1254,7 +1293,7 @@ const metalMat = new THREE.MeshPhongMaterial({ vertexColors:true, shininess:70, 
 const matteMat = new THREE.MeshPhongMaterial({ vertexColors:true, shininess:9, specular:0x1c1c1c });
 
 function buildGunModel(kind, bare) {
-  const g = new THREE.Group(), metal = kit(), matte = kit(), arms = kit();
+  const g = new THREE.Group(), metal = kit(); const matte = kit(); let arms = kit();
   const HALF = Math.PI/2;
   // side profile [forward, up] extruded to the given width, with beveled edges
   const prof = (k, pts, width, color, hole) => {
@@ -1398,6 +1437,7 @@ function buildGunModel(kind, bare) {
   };
   const gz = kind === 'deagle' ? .11 : kind === 'ump' ? .12 : .165;
   hand(.006,-.125,gz,1); arm([.026,-.15,gz+.05], [.13,-.34,gz+.34]);
+  const rightArm = arms; arms = kit(); // a mão de apoio é uma peça à parte, para animar a recarga
   if (kind === 'deagle') { hand(-.008,-.15,gz-.008,-1); arm([-.034,-.175,gz+.04], [-.22,-.36,gz+.3]); }
   else if (kind !== 'doze' && !bare) {
     const fz = kind === 'ump' ? -.265 : -.27;
@@ -1408,7 +1448,9 @@ function buildGunModel(kind, bare) {
   }
 
   const body = matte.mesh(matteMat); body.userData.metal = true; g.add(metal.mesh(metalMat), body);
-  if (!bare) { const a = arms.mesh(matteMat); a.name = 'arms'; g.add(a); }
+  if (!bare) { const a = rightArm.mesh(matteMat); a.name = 'arms'; g.add(a);
+    if (kind !== 'doze') { const l = arms.mesh(matteMat); l.name = 'armL'; a.add(l);
+      l.userData.hand = kind === 'deagle' ? [-.008,-.15,gz-.008] : [-.01,-.068,kind === 'ump' ? -.265 : -.27]; } }
   g.userData.sightY = sightY;
   g.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
   return g;
@@ -1472,9 +1514,26 @@ for (const [kind, list] of Object.entries(PARTS)) {
     add(new THREE.BoxGeometry(.022, .024, .05), partMats[0], 0, sy-.04, 0);
     g.userData.sightY = sy;
   }
+  const armL = a.getObjectByName('armL'); // armas curtas: traz a mão de apoio para trás, até a peça
+  if (armL && kind !== 'mac10') armL.position.z = Math.max(0, Math.min(...list.map(([w,h,d,y,z]) => z - d/2)) + .07 - (armL.userData.hand[2] + a.position.z));
   g.userData.lift = .065; // sobe a arma na tela para as mãos aparecerem
   g.visible = false; vmScene.add(g); gunModels[kind] = g;
 }
+// recarga em primeira pessoa: a mão de apoio sai, busca o carregador e encaixa
+const fpMagMat = new THREE.MeshPhongMaterial({ color:0x4a525e, shininess:70 });
+function fpReload(m, kind, t) {
+  const l = m.getObjectByName('armL'); if (!l) return;
+  const d = l.userData; if (!d.base) d.base = l.position.clone();
+  if (!d.mag) { d.mag = new THREE.Mesh(new THREE.BoxGeometry(.036,.13,.062), fpMagMat); d.mag.frustumCulled = false; l.add(d.mag); }
+  const pistol = kind === 'deagle' || kind === 'mac10';
+  const well = pistol ? [0,-.07,0] : [0,-.11,.19 - d.base.z], low = pistol ? [-.18,-.2,0] : [-.24,-.24,.06 - d.base.z];
+  const keys = [[0,[0,0,0]], [.18,well], [.4,low], [.52,low], [.72,well], [.8,[well[0],well[1]-.035,well[2]]], [.86,well], [1,[0,0,0]]];
+  let i = 1; while (i < keys.length-1 && t > keys[i][0]) i++;
+  const [t0, p0] = keys[i-1], [t1, p1] = keys[i], f = clamp((t - t0)/(t1 - t0), 0, 1), e = f*f*(3 - 2*f);
+  l.position.set(d.base.x + p0[0] + (p1[0]-p0[0])*e, d.base.y + p0[1] + (p1[1]-p0[1])*e, d.base.z + p0[2] + (p1[2]-p0[2])*e);
+  d.mag.visible = t > .45 && t < .75; d.mag.position.set(d.hand[0], d.hand[1] + .055, d.hand[2]);
+}
+
 // muzzle flash and ejected brass
 const flashMat = new THREE.SpriteMaterial({ map: canvasTex(128,128,g => {
   const gr = g.createRadialGradient(64,64,0,64,64,62); gr.addColorStop(0,'rgba(255,255,225,1)'); gr.addColorStop(.25,'rgba(255,205,70,.95)'); gr.addColorStop(1,'rgba(255,110,0,0)');
@@ -2903,7 +2962,7 @@ async function checkElite() {
   rk();
 }
 $('rankBtn').addEventListener('click', async () => { await checkElite(); showRank(); });
-roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v29' : 'Online indisponível neste acesso. Use o treino com bots.');
+roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v30' : 'Online indisponível neste acesso. Use o treino com bots.');
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
   clearNades(); fxReset(); walked.clear();
@@ -3652,7 +3711,7 @@ function step(dt, now) {
   kick = Math.max(0, kick - dt*.5);
   const bob = moving && !jumpY ? Math.sin(now*(run ? .016 : .011)) * .012 * (1-ads) : 0;
   const reT = me.reloadAt ? clamp(1 - (me.reloadAt - now)/w.reload, 0, 1) : 0;
-  const re = me.reloadAt ? Math.sin(Math.min(1, reT*4, (1-reT)*4) * Math.PI/2) : 0, dip = .14*re;
+  const re = me.reloadAt ? Math.sin(Math.min(1, reT*4, (1-reT)*4) * Math.PI/2) : 0, raise = .11*re; // levanta a arma para a troca de carregador aparecer
   const turn = Math.atan2(Math.sin(yaw - swayYaw), Math.cos(yaw - swayYaw)); swayYaw = yaw;
   sway += (clamp(turn*1.6, -.09, .09) - sway) * Math.min(1, dt*10);
   const shooting = firing || aiming || now - me.lastShot < 900;
@@ -3660,12 +3719,13 @@ function step(dt, now) {
   runT += ((run && moving && !aiming && !shooting && !me.reloadAt ? 1 : 0) - runT) * Math.min(1, dt*(shooting ? 30 : 8));
   if (me.gun !== drawn) { drawn = me.gun; drawT = 1; } drawT = Math.max(0, drawT - dt*4); // troca de arma
   const breath = Math.sin(now*.0018) * .004 * (1-ads), hip = 1-ads;
-  m.position.set(.2*hip + bob + sway*.5*hip - .05*runT, -(.2 - (m.userData.lift||0))*hip - (m.userData.sightY + .06)*ads + Math.abs(bob) + breath - dip - .04*runT - .25*drawT, -.55*hip - (m.userData.lift ? .78 : .6)*ads + kick*.4);
+  m.position.set(.2*hip + bob + sway*.5*hip - .05*runT - .07*re*hip, -(.2 - (m.userData.lift||0))*hip - (m.userData.sightY + .06)*ads + Math.abs(bob) + breath + raise - .04*runT - .25*drawT, -.55*hip - (m.userData.lift ? .78 : .6)*ads + kick*.4);
   const sightOn = ads > .75 && me.alive && !me.reloadAt && !['awm','kar98k','barrett'].includes(me.gun);
   holo.style.display = sightOn ? 'block' : 'none'; holo.style.transform = `translate(-50%,-50%) scale(${1 + kick*1.5})`;
   if (!['awm','kar98k','barrett'].includes(me.gun)) m.visible = me.alive;
-  m.rotation.set(kick*hip - dip*3 - .1*runT - .9*drawT, .05*hip + sway*hip + .14*runT, -re*.5 + Math.sin(reT*25)*.05*re + bob*2);
+  m.rotation.set(kick*hip + .12*re - .1*runT - .9*drawT, .05*hip + sway*hip + .14*runT, -re*.5 + Math.sin(reT*25)*.05*re + bob*2);
   fxWeapon(m, ads);
+  fpReload(m, me.gun, reT);
   const scoped = ['awm','kar98k','barrett'].includes(me.gun) && aiming && ads > .6 && me.alive && !me.reloadAt;
   scopeEl.style.display = scoped ? 'block' : 'none'; vmScene.visible = !scoped;
   if (me.gun === 'doze') animateDoze(m, now);
@@ -3682,7 +3742,7 @@ function step(dt, now) {
     scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i,1);
   }
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v29' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v30' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function loop() {
   requestAnimationFrame(loop);
