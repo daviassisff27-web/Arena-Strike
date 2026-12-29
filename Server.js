@@ -31,7 +31,7 @@ const RANK={owner:6,dono:5,sub:4,admin:3,mod:2,vip:0,inf:0},BADGE={owner:'👑',
 const DEF={dono:PERMS,sub:PERMS,admin:['ban','kick','mute','tp','rooms'],mod:['ban','kick','mute'],vip:[],inf:[]};
 const rolePerms=r=>r==='owner'||r==='dono'?PERMS:bossRec()?.roles?.[r]||DEF[r]||[];
 const muted=n=>(db[n]?.mutedUntil||0)>Date.now();
-const POW=['inv','speed','jump','god','regen','vision','ammo','reload','esp','aim','fly'];
+const POW=['inv','speed','jump','god','regen','vision','ammo','reload','esp','aim','fly','spec','tp'];
 const cfg=()=>bossRec()?.cfg||{shop:{},guns:{},maps:{},modes:{}};
 const bossRec=()=>Object.values(db).find(x=>E.OWNER_UID&&x.uid===E.OWNER_UID);
 function kick(n,why){const c=clients.get(n);if(!c)return;send(c,{t:'kick',why});clients.delete(n);setTimeout(()=>c.sock.destroy(),300)}
@@ -72,7 +72,7 @@ const roleOf=n=>E.OWNER_UID&&db[n].uid===E.OWNER_UID?'owner':Object.hasOwn(DEF,d
 async function shopApi(q,url,me,out){
   const u=db[me];ensureUid(me);let d={};
   if(q.method==='POST'){let body='';for await(const c of q){body+=c;if(body.length>600)return q.destroy()}try{d=JSON.parse(body)||{}}catch{return out(400,{error:'Dados inválidos.'})}}
-  const role=roleOf(me), mine=()=>({gold:u.gold||0,own:u.items||[],hist:u.hist||[],uid:u.uid,role,offers:offers(),ends:(Math.floor((Date.now()-3*36e5)/864e5)+1)*864e5+3*36e5});
+  const role=roleOf(me), mine=()=>({gold:u.gold||0,own:u.items||[],hist:u.hist||[],uid:u.uid,role,powers:role==='owner'?POW:[],offers:offers(),ends:(Math.floor((Date.now()-3*36e5)/864e5)+1)*864e5+3*36e5});
   if(url==='/api/shop')return out(200,mine());
   if(url==='/api/buy'){
     const k=String(d.item),sale=!!d.bm&&offers().includes(k);

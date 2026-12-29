@@ -1378,9 +1378,7 @@ function buildGunModel(kind, bare) {
     metal.box(.012,.045,.018,black,[0,.082,-.35]).box(.03,.01,.018,black,[0,.064,-.35]);
     sightY = .128;                                          // red dot
     prof(metal, [[-.085,.068],[-.015,.068],[-.025,.092],[-.075,.092]], .046, black);
-    [.015,.05,.085].forEach((z,i) => metal.add(new THREE.TorusGeometry(.038, i===1?.005:.0065, 8, 28), i===1?0x3a4048:black, [0,sightY,z]));
-    metal.cyl(.008,.008,.018,black,[.045,sightY,.05],[0,0,HALF]).cyl(.008,.008,.018,black,[0,sightY+.045,.05]);
-    dot(-.05,sightY);
+    [-.014,.014].forEach(x => metal.box(.008,.022,.012,black,[x,.1,.05]));                              // alça de mira baixa
   }
 
   // gloved hands with fingers, and sleeves
@@ -1466,9 +1464,6 @@ for (const [kind, list] of Object.entries(PARTS)) {
   else { // mira de ponto vermelho acima da peça mais alta da arma, para nada tampar o alvo
     const sy = Math.max(...list.map(([w,h,d,y]) => y + h/2)) + .048;
     add(new THREE.BoxGeometry(.022, .024, .05), partMats[0], 0, sy-.04, 0);
-    add(new THREE.TorusGeometry(.03, .0045, 8, 28), partMats[0], 0, sy, 0);
-    add(new THREE.SphereGeometry(.0035, 8, 6), new THREE.MeshBasicMaterial({ color:0xff2a2a, depthTest:false, transparent:true }), 0, sy, 0);
-    g.children[g.children.length-1].renderOrder = 9;
     g.userData.sightY = sy;
   }
   g.userData.lift = .065; // sobe a arma na tela para as mãos aparecerem
@@ -2757,7 +2752,7 @@ async function checkElite() {
   rk();
 }
 $('rankBtn').addEventListener('click', async () => { await checkElite(); showRank(); });
-roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v25' : 'Online indisponível neste acesso. Use o treino com bots.');
+roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v26' : 'Online indisponível neste acesso. Use o treino com bots.');
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
   clearNades();
@@ -3443,16 +3438,11 @@ function aimTrack(dt) {
   const k = aimPow >= 1 ? 1 : 1 - Math.exp(-dt*(2 + aimPow*aimPow*22));
   yaw += Math.atan2(Math.sin(wantYaw-yaw), Math.cos(wantYaw-yaw))*k; pitch += (clamp(wantPitch,-1.3,1.3) - pitch)*k;
 }
+// mira de ponto vermelho: só o retículo; a arma 3D fica visível logo abaixo
 const holo = document.body.appendChild(document.createElement('div'));
-holo.style.cssText = 'display:none;position:fixed;left:50%;top:50%;width:34vmin;height:34vmin;pointer-events:none;z-index:9';
-holo.innerHTML = `<svg viewBox="0 0 100 100" width="100%" height="100%" style="overflow:visible"><defs>
-<linearGradient id="hm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b7280"/><stop offset=".25" stop-color="#262b34"/><stop offset="1" stop-color="#07090d"/></linearGradient>
-<radialGradient id="hg"><stop offset=".55" stop-color="#8fe3ff" stop-opacity="0"/><stop offset="1" stop-color="#8fe3ff" stop-opacity=".28"/></radialGradient></defs>
-<path d="M14 46Q14 12 50 12T86 46V68Q86 78 76 78H24Q14 78 14 68Z M21 47V66Q21 71 27 71H73Q79 71 79 66V47Q79 20 50 20T21 47Z" fill="url(#hm)" fill-rule="evenodd" stroke="#000" stroke-width="1"/>
-<path d="M21 47Q21 20 50 20T79 47V66Q79 71 73 71H27Q21 71 21 66Z" fill="url(#hg)"/><path d="M27 34Q36 24 50 23" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.6" stroke-linecap="round"/>
-<path d="M32 78H68L72 90H28Z M38 90H62L66 112H34Z" fill="url(#hm)" stroke="#000" stroke-width="1"/>
-<circle cx="18" cy="62" r="2" fill="#9aa3af"/><circle cx="82" cy="62" r="2" fill="#9aa3af"/>
-<g fill="none" stroke="#ff2a1a" stroke-width="1" style="filter:drop-shadow(0 0 2px #ff2a1a)"><circle cx="50" cy="50" r="9"/><path d="M50 37v7M50 56v7M37 50h7M56 50h7"/><circle cx="50" cy="50" r="1.3" fill="#ff5a4a"/></g></svg>`;
+holo.style.cssText = 'display:none;position:fixed;left:50%;top:50%;width:11vmin;height:11vmin;pointer-events:none;z-index:9';
+holo.innerHTML = `<svg viewBox="-50 -50 100 100" width="100%" height="100%" style="overflow:visible;filter:drop-shadow(0 0 3px #ff1e10)">
+<g fill="none" stroke="#ff3020" stroke-linecap="round" stroke-width="3"><circle r="30" stroke-opacity=".85"/><path d="M0 -44V-32M-44 0H-32M32 0H44"/></g><circle r="4.5" fill="#ff3020"/><circle r="1.8" fill="#ffd9d4"/></svg>`;
 setInterval(() => { if (!inGame) holo.style.display = 'none'; }, 300);
 function step(dt, now) {
   rounds(now);
@@ -3504,10 +3494,10 @@ function step(dt, now) {
   runT += ((run && moving && !aiming && !shooting && !me.reloadAt ? 1 : 0) - runT) * Math.min(1, dt*(shooting ? 30 : 8));
   if (me.gun !== drawn) { drawn = me.gun; drawT = 1; } drawT = Math.max(0, drawT - dt*4); // troca de arma
   const breath = Math.sin(now*.0018) * .004 * (1-ads), hip = 1-ads;
-  m.position.set(.2*hip + bob + sway*.5*hip - .05*runT, -(.2 - (m.userData.lift||0))*hip - m.userData.sightY*ads + Math.abs(bob) + breath - dip - .04*runT - .25*drawT, -.55*hip - (m.userData.lift ? .78 : .6)*ads + kick*.4);
+  m.position.set(.2*hip + bob + sway*.5*hip - .05*runT, -(.2 - (m.userData.lift||0))*hip - (m.userData.sightY + .06)*ads + Math.abs(bob) + breath - dip - .04*runT - .25*drawT, -.55*hip - (m.userData.lift ? .78 : .6)*ads + kick*.4);
   const sightOn = ads > .75 && me.alive && !me.reloadAt && !['awm','kar98k','barrett'].includes(me.gun);
   holo.style.display = sightOn ? 'block' : 'none'; holo.style.transform = `translate(-50%,-50%) scale(${1 + kick*1.5})`;
-  if (!['awm','kar98k','barrett'].includes(me.gun)) m.visible = me.alive && !sightOn;
+  if (!['awm','kar98k','barrett'].includes(me.gun)) m.visible = me.alive;
   m.rotation.set(kick*hip - dip*3 - .1*runT - .9*drawT, .05*hip + sway*hip + .14*runT, -re*.5 + Math.sin(reT*25)*.05*re + bob*2);
   const scoped = ['awm','kar98k','barrett'].includes(me.gun) && aiming && ads > .6 && me.alive && !me.reloadAt;
   scopeEl.style.display = scoped ? 'block' : 'none'; vmScene.visible = !scoped;
@@ -3525,7 +3515,7 @@ function step(dt, now) {
     scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i,1);
   }
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v25' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v26' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function loop() {
   requestAnimationFrame(loop);
