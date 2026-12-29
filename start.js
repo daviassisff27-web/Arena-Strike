@@ -73,6 +73,8 @@ function granada(){
 const BRACO=[['granada: braço visível',/if\(cena===vmScene&&typeof throwT!=='undefined'&&throwT>-1\)return;return desenha\.call\(this,cena,cam\)/,
   ()=>"if(cena===vmScene&&typeof throwT!=='undefined'&&throwT>-1){const some=cena.children.filter(o=>o.visible&&o!==throwArm&&!o.isLight);some.forEach(o=>o.visible=false);desenha.call(this,cena,cam);some.forEach(o=>o.visible=true);return}return desenha.call(this,cena,cam)"]];
 const JOGO=[['granada: dano maior',/const nadeDamage = [^\n]*/,()=>'const nadeDamage = d => d <= 3 ? 200 : d <= 5 ? 80 : d <= 8.5 ? Math.round(65 - (d-5)/3.5*50) : 0;']];
+// 1v1, 2v2, 4v4 e eliminação vão até 5 (o treino continua sem limite)
+const LIMITE=[['partidas até 5',/const GOALS = \{[^}]*\};/,()=>'const GOALS = { 1:5, 2:5, 4:5, 5:5, 6:5, 8:5 };']];
 const ler=fs.readFile;
 fs.readFile=function(p,...args){
   const nome=path.basename(String(p));
@@ -84,6 +86,7 @@ fs.readFile=function(p,...args){
       let texto=data.toString('utf8');
       if(nome==='net.js')return cb(null,Buffer.from(aplicar(texto,REDE,'net.js')));
       texto=texto.includes('nadeDamage')?aplicar(texto,JOGO,'index.html'):texto;
+      texto=aplicar(texto,LIMITE,'index.html');
       const e=texto.lastIndexOf('</script>');
       if(e<0)return cb(null,data);
       const extra=aplicar(fs.readFileSync(path.join(__dirname,'graficos.js'),'utf8'),[...GRAFICOS,...BRACO],'graficos.js')+'\n;('+granada+')();';
