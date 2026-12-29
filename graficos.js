@@ -34,4 +34,20 @@ tenta('personagens',()=>{const antes=makeAvatar,geo=new THREE.BoxGeometry(1,1,1)
     const u=g.userData;for(const x of[-.13,0,.13])peca(u.hips,couro,.1,.12,.07,x,.2,.19);
     peca(u.hips,pano,.32,.36,.16,0,.42,-.23);peca(u.hips,couro,.26,.1,.05,0,.34,-.33);peca(u.hips,couro,.44,.07,.3,0,.04,0);
     for(const k of u.knees||[])peca(k,couro,.15,.13,.08,0,-.02,.09)});return g}});
+// reflexos do céu nas armas e materiais PBR (se o jogo já tiver um ambiente próprio, não troca)
+tenta('reflexos',()=>{const ceu=new THREE.Scene(),c=document.createElement('canvas');c.width=4;c.height=128;
+  const x=c.getContext('2d'),q=x.createLinearGradient(0,0,0,128);q.addColorStop(0,'#3d7fd6');q.addColorStop(.48,'#e8f4ff');q.addColorStop(.54,'#8d8272');q.addColorStop(1,'#2a251f');x.fillStyle=q;x.fillRect(0,0,4,128);
+  ceu.add(new THREE.Mesh(new THREE.SphereGeometry(10,24,16),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),side:THREE.BackSide})));
+  const sol=new THREE.Mesh(new THREE.SphereGeometry(1.1,12,8),new THREE.MeshBasicMaterial({color:0xfff1c8}));sol.position.set(4,7,3);ceu.add(sol);
+  const gerador=new THREE.PMREMGenerator(renderer),mapa=gerador.fromScene(ceu,.03).texture;gerador.dispose();
+  const aplica=()=>{if(!alto())return;for(const s of[scene,vmScene]){if(!s.environment)s.environment=mapa;
+    s.traverse(o=>{const m=o.material;if(m&&m.isMeshStandardMaterial&&!m.userData.refl){m.userData.refl=1;m.envMapIntensity=.45;m.needsUpdate=true}})}};
+  aplica();setInterval(()=>tenta('reflexos',aplica),3000)});
+// fumaça curta na ponta do cano (12 sprites reaproveitados)
+tenta('fumaça',()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),q=x.createRadialGradient(32,32,2,32,32,31);
+  q.addColorStop(0,'rgba(215,215,215,.7)');q.addColorStop(1,'rgba(200,200,200,0)');x.fillStyle=q;x.fillRect(0,0,64,64);const tex=new THREE.CanvasTexture(c);
+  const lista=Array.from({length:12},()=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));s.visible=false;s.raycast=()=>{};scene.add(s);return{s,t0:0}});let i=0,rodando=false;
+  const anima=()=>{const agora=performance.now();rodando=false;for(const p of lista){if(!p.s.visible)continue;const k=(agora-p.t0)/450;if(k>=1){p.s.visible=false;continue}
+    p.s.scale.setScalar(.1+k*.45);p.s.position.y+=.004;p.s.material.opacity=.5*(1-k);rodando=true}if(rodando)requestAnimationFrame(anima)};
+  const antes=tracer;tracer=function(a,b,...r){antes(a,b,...r);if(!alto())return;const p=lista[i++%lista.length];p.s.position.copy(a).lerp(b,Math.min(.5,.6/(a.distanceTo(b)||1)));p.t0=performance.now();p.s.visible=true;if(!rodando){rodando=true;requestAnimationFrame(anima)}}});
 }
