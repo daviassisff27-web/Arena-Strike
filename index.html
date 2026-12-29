@@ -1644,7 +1644,7 @@ function makeBots() {
   [0,1].forEach(team => {
     const size = matched?.mix ? matched.n - matched.mix.filter(p => (p[1] ? 1 : 0) === team).length : training() ? (team === me.team ? 0 : 4) : +picks.mode - (team === me.team ? 1 : 0);
     for (let i=0; i < size; i++) {
-      const n = team*8 + (i+shift)%8, gun = ['ak47','mp5','m4a1','awm','p90','doze','famas','thompson'][n%8], mesh = makeAvatar(team, [0,1,2,0,3,1,0,2][n%8], gun), name = names[n], tag = makeTag(name, team);
+      const n = team*8 + (i+shift)%8, gun = ['ak47','mp5','m4a1','awm','ump','doze','scar','ak47'][n%8], mesh = makeAvatar(team, [0,1,2,0,3,1,0,2][n%8], gun), name = names[n], tag = makeTag(name, team);
       mesh.add(tag); scene.add(mesh);
       const b = { name, team, mesh, tag, pos:V(), hp:100, alive:true, gun, shots:0, reloadUntil:0, respawnAt:0, safeUntil:0, path:[], think:0, next:0, seen:0, side:Math.random()<.5?1:-1, skill:.75+Math.random()*.5, ammo:GUNS[gun].mag, strafeT:0, jy:0, vy:0, clue:null, hurtAt:-1e9, crouch:false };
       mesh.userData.parts.forEach(m => m.userData.bot = b);
@@ -2456,7 +2456,7 @@ $('quit').addEventListener('click', () => {
 });
 
 // ---------- lobby ----------
-const ARSENAL = ['scar','ump','awm','doze','deagle', ...Object.keys(GUNS).filter(k => !['scar','ump','awm','doze','deagle'].includes(k))];
+const ARSENAL = ['scar','ump','awm','doze','deagle','ak47','m4a1','mp5'];
 var CFG = {shop:{},guns:{},maps:{},modes:{}}, BASE;
 function applyCfg() {
   BASE ||= { guns: structuredClone(GUNS), arsenal: [...ARSENAL] };
