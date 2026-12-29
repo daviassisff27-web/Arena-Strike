@@ -7,7 +7,16 @@ function aplicar(src,lista,arquivo){
   }
   return src;
 }
+// ---- missões diárias: [campo, meta, ouro, texto] ----
+const MISSOES=[['m',3,60,'Jogue 3 partidas'],['k',10,80,'Faça 10 abates'],['w',2,100,'Vença 2 partidas']];
+const doDia=(u,d)=>{if(u.mis?.d!==d)u.mis={d,m:0,k:0,w:0,ok:[]};return u.mis};
+function missoes(u,k,won,coin,d){const x=doDia(u,d);x.m++;x.k+=k;if(won)x.w++;
+  MISSOES.forEach(([c,meta,ouro,nome],i)=>{if(x[c]>=meta&&!x.ok.includes(i)){x.ok.push(i);coin(u,ouro,'missão: '+nome)}})}
+const verMissoes=(u,d)=>{const x=doDia(u,d);return MISSOES.map(([c,meta,ouro,nome],i)=>({nome,meta,ouro,feito:Math.min(meta,x[c]),ok:x.ok.includes(i)}))};
 const SERVIDOR=[
+  ['missões: funções',/function settle\(m, isBot = false\) \{/,m=>'const MISSOES='+JSON.stringify(MISSOES)+';\nconst doDia='+doDia+';\n'+missoes+'\nconst verMissoes='+verMissoes+';\n'+m],
+  ['missões: contagem',/u\.games = \(u\.games \|\| 0\) \+ 1;/,m=>m+'\n    missoes(u, k, won, coin, today());'],
+  ['missões: consulta',/gold: u\.gold \|\| 0,/,m=>m+'\n    mis: verMissoes(u, today()),'],
   ['código antigo de recuperação',/u\.recExp &&\s*u\.recExp > now &&\s*/,()=>''],
   ['código sem validade',/u\.recExp = Date\.now\(\) \+ RECOVER_CODE_TTL_MS;/,()=>'u.recExp = 0;'],
   ['login não troca o código',/!db\[key\]\.rec \|\| !db\[key\]\.recExp \|\| db\[key\]\.recExp <= Date\.now\(\)/,()=>'!db[key].rec'],
@@ -74,7 +83,31 @@ const BRACO=[['granada: braço visível',/if\(cena===vmScene&&typeof throwT!=='u
   ()=>"if(cena===vmScene&&typeof throwT!=='undefined'&&throwT>-1){const some=cena.children.filter(o=>o.visible&&o!==throwArm&&!o.isLight);some.forEach(o=>o.visible=false);desenha.call(this,cena,cam);some.forEach(o=>o.visible=true);return}return desenha.call(this,cena,cam)"]];
 const JOGO=[['granada: dano maior',/const nadeDamage = [^\n]*/,()=>'const nadeDamage = d => d <= 3 ? 200 : d <= 5 ? 80 : d <= 8.5 ? Math.round(65 - (d-5)/3.5*50) : 0;']];
 // 1v1, 2v2, 4v4 e eliminação vão até 5 (o treino continua sem limite)
-const LIMITE=[['partidas até 5',/const GOALS = \{[^}]*\};/,()=>'const GOALS = { 1:5, 2:5, 4:5, 5:5, 6:5, 8:5 };']];
+const LIMITE=[['painel de habilidades',/function powers\(\)\{menu\.textContent='';(?!\s*const item=)/,
+  m=>m+"const item=(t,f,on)=>{const b=btn(t,f,menu);b.style.cssText='min-height:42px;font-size:10px;padding:2px;margin:0;overflow:hidden;border:1px solid #806a20;border-radius:6px;background:'+(on?'#d4af37;color:#000':'#161616;color:#f3e9c8')};"],['partidas até 5',/const GOALS = \{[^}]*\};/,()=>'const GOALS = { 1:5, 2:5, 4:5, 5:5, 6:5, 8:5 };']];
+// botão e tela de missões no lobby
+function telaMissoes(){
+  const el=(t,txt,css)=>{const e=document.createElement(t);if(txt)e.textContent=txt;if(css)e.style.cssText=css;return e};
+  const botao=el('button','🎯 MISSÕES'),tela=el('div','','position:fixed;inset:0;z-index:90;display:none;overflow:auto;padding:16px;background:#080c18f2;color:#fff;font-family:system-ui;touch-action:pan-y');
+  const amarelo='border:0;border-radius:8px;padding:10px 14px;background:#ffd21f;color:#111;font-weight:900';
+  async function abrir(){
+    tela.style.display='block';tela.textContent='';
+    const caixa=el('div','','max-width:420px;margin:auto');tela.appendChild(caixa);caixa.appendChild(el('h3','Missões de hoje'));
+    try{const t=localStorage.getItem('arena_token');if(!t)throw 0;const r=await fetch('/api/shop',{headers:{Authorization:'Bearer '+t}});if(!r.ok)throw 0;
+      for(const m of (await r.json()).mis){const d=el('div','','margin:8px 0;padding:10px;border:1px solid #2b3566;border-radius:8px');
+        d.appendChild(el('div',(m.ok?'✅ ':'')+m.nome+' · 🪙 '+m.ouro,'font-weight:800'));d.appendChild(el('small',m.feito+' de '+m.meta));
+        const b=el('div','','height:8px;margin-top:4px;background:#222a44;border-radius:4px');b.appendChild(el('div','','height:100%;border-radius:4px;background:#ffd21f;width:'+100*m.feito/m.meta+'%'));d.appendChild(b);caixa.appendChild(d)}
+      caixa.appendChild(el('p','Valem partidas ranqueadas, inclusive contra bots. O Ouro cai sozinho ao completar.','font-size:12px;opacity:.7'))}
+    catch(e){caixa.appendChild(el('p','Entre na sua conta e tente de novo.'))}
+    const v=el('button','Voltar',amarelo);v.onclick=()=>tela.style.display='none';caixa.appendChild(v);
+  }
+  botao.onclick=abrir;
+  const menu=document.getElementById('side');
+  if(menu)menu.appendChild(botao);else{botao.style.cssText=amarelo+';position:fixed;left:10px;bottom:10px;z-index:20';document.body.appendChild(botao);
+    const lobby=document.getElementById('lobby');setInterval(()=>botao.style.display=lobby&&lobby.offsetParent===null&&getComputedStyle(lobby).display==='none'?'none':'',500)}
+  document.body.appendChild(tela);
+}
+const TELA=[['missões: tela',/<\/body>\s*<\/html>\s*$/,m=>'<script>('+telaMissoes+')();<\/script>\n'+m]];
 const ler=fs.readFile;
 fs.readFile=function(p,...args){
   const nome=path.basename(String(p));
@@ -91,7 +124,7 @@ fs.readFile=function(p,...args){
       if(e<0)return cb(null,data);
       const extra=aplicar(fs.readFileSync(path.join(__dirname,'graficos.js'),'utf8'),[...GRAFICOS,...BRACO],'graficos.js')+'\n;('+granada+')();';
       console.log('graficos.js ligado');
-      cb(null,Buffer.from(texto.slice(0,e)+'\n'+extra+'\n'+texto.slice(e)));
+      cb(null,Buffer.from(aplicar(texto.slice(0,e)+'\n'+extra+'\n'+texto.slice(e),TELA,'index.html')));
     }catch(x){console.error(nome+' sem ajustes:',x.message);cb(null,data)}
   });
 };
