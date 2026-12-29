@@ -3860,18 +3860,18 @@ step=function(dt,now){
       const up=Math.atan2(h.y-eyePos.y,d),chest=Math.atan2(h.y-.45-eyePos.y,d);
       // largura do corpo vista daqui
       const near=Math.abs(side)<Math.max(.035,.45/d)&&pitch>chest-.6/d&&pitch<up+.3/d;
-      const help=Math.abs(side)<.13&&Math.abs(pitch-chest)<.2;
+      const help=Math.abs(side)<.1&&Math.abs(pitch-chest)<.2;
       const score=Math.abs(side)+Math.abs(pitch-chest);
       if((near||help)&&score<bd&&canSee(rig.position,a.pos)){bd=score;best={side,up,chest,near}}
     }
   }
   $('cross').classList.toggle('on',!!best&&best.near);
   if(best&&+cfg.assist&&(firing||aiming)){
-    const k=Math.min(1,dt*(aiming?7:4));
+    const k=Math.min(1,dt*(aiming?4.5:2.6));
     yaw+=best.side*k;
     // arrastar para cima atirando leva a mira até a cabeça, sem passar dela
-    if(firing&&pulled>.012)pitch+=(best.up-pitch)*Math.min(1,dt*16);
-    else pitch+=(best.chest-pitch)*k*.35;
+    if(firing&&pulled>.012)pitch+=(best.up-pitch)*Math.min(1,dt*10);
+    else pitch+=(best.chest-pitch)*k*.25;
     rig.rotation.y=yaw;camera.rotation.x=pitch;
   }
   lastPitch=pitch;
