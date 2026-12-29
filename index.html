@@ -1635,13 +1635,14 @@ function tracer(a, b) {
 function clearBots() { actors.forEach(b => dropMesh(b.mesh)); actors.length = 0; }
 function makeBots() {
   clearBots();
-  const names = ['Rex','Bia','Duda','Caio','Nina','Teco','Lia','Juca','Leo','Mel','Davi','Gabi','Igor','Nanda','Beto','Yara'];
+  const names = ['RexTV','bia_zs','Dudinha7','CaioFPS','ninaXx','Teco.mp4','liaaa','JucaSniper','leozin99','mel_ok','DaviBR','gabs','igor_hs','Nandaa','BetoRush','yara777'];
+  const shift = matched?.mix ? 0 : Math.random()*8|0; // na partida mista todos veem os mesmos nomes
   [0,1].forEach(team => {
     const size = matched?.mix ? matched.n - matched.mix.filter(p => (p[1] ? 1 : 0) === team).length : training() ? (team === me.team ? 0 : 4) : +picks.mode - (team === me.team ? 1 : 0);
     for (let i=0; i < size; i++) {
-      const gun = pick(['scar','ump']), mesh = makeAvatar(team, -1, gun), name = 'BOT ' + names[team*8+i], tag = makeTag(name, team);
+      const n = team*8 + (i+shift)%8, gun = ['scar','ump','scar','awm','ump','doze','scar','ump'][n%8], mesh = makeAvatar(team, [0,1,2,0,3,1,0,2][n%8], gun), name = names[n], tag = makeTag(name, team);
       mesh.add(tag); scene.add(mesh);
-      const b = { name, team, mesh, tag, pos:V(), hp:100, alive:true, gun, shots:0, reloadUntil:0, respawnAt:0, safeUntil:0, path:[], think:0, next:0, seen:0, side:Math.random()<.5?1:-1 };
+      const b = { name, team, mesh, tag, pos:V(), hp:100, alive:true, gun, shots:0, reloadUntil:0, respawnAt:0, safeUntil:0, path:[], think:0, next:0, seen:0, side:Math.random()<.5?1:-1, skill:.75+Math.random()*.5, ammo:GUNS[gun].mag, strafeT:0, jy:0, vy:0, clue:null, hurtAt:-1e9, crouch:false };
       mesh.userData.parts.forEach(m => m.userData.bot = b);
       actors.push(b); placeBot(b);
     }
@@ -1663,11 +1664,12 @@ function placeBot(b) {
   b.pos.copy(spawnPoint(b.team)); b.hp = 100; b.alive = true; b.path = []; b.safeUntil = performance.now()+1500;
   if (+picks.mode > Math.min(4, spawns[b.team].length)) { b.pos.x += Math.random()*1.6-.8; b.pos.z += Math.random()*1.6-.8; collide(b.pos, .34); } // mais bots que pontos de nascimento
   b.mesh.position.copy(b.pos); b.shots = 0; b.reloadUntil = 0; b.tag.userData.draw(100);
+  b.ammo = GUNS[b.gun].mag; b.clue = null; b.cover = null; b.jy = b.vy = 0; b.seen = 0;
 }
 function hurtBot(b, dmg, by, byTeam) {
   if (matched?.mix && !matched.host) { if (!b.alive) return 0; send('hb', { i:actors.indexOf(b), dmg, by:me.name, t:me.team }); return Math.min(dmg, b.hp); }
   if (!b.alive || performance.now() < b.safeUntil) return 0;
-  const dealt = Math.min(dmg, b.hp); b.hp -= dealt; b.tag.userData.draw(b.hp);
+  const dealt = Math.min(dmg, b.hp); b.hp -= dealt; b.hurtAt = performance.now(); if (by === me.name) b.clue = rig.position.clone(); b.tag.userData.draw(b.hp);
   if (b.hp <= 0) {
     b.alive = false; for (let i=0;i<5;i++) impact(V(b.pos.x, .5+i*.3, b.pos.z), i%2 === 0); b.respawnAt = performance.now() + 2500; botScore[byTeam]++; b.d=(b.d||0)+1; botKill(by); feed(by + ' eliminou ' + b.name);
   }
@@ -1695,49 +1697,71 @@ function updateBots(dt, now) {
   const lv = LEVELS[matched?.bot ? (rank.pts < 1600 ? 0 : rank.pts < 2200 ? 1 : 2) : picks.bot];
   for (const b of actors) {
     if (!b.alive) { animate3(b.mesh, dt, false, 0, false, false, false); if (now > b.respawnAt) placeBot(b); continue; }
-    const foes = actors.filter(a => a.alive && a.team !== b.team).map(a => ({ pos:a.pos, bot:a }));
+    const w = GUNS[b.gun], foes = actors.filter(a => a.alive && a.team !== b.team).map(a => ({ pos:a.pos, bot:a }));
     if (me.alive && me.team !== b.team) foes.push({ pos:rig.position, player:true, low:crouch });
     if (matched?.mix) peers.forEach((p, id) => { if (p.alive && p.team !== b.team) foes.push({ pos:p.pos, peer:id }); });
+    const dist = p => Math.hypot(p.x-b.pos.x, p.z-b.pos.z), face = p => Math.atan2(p.x-b.pos.x, p.z-b.pos.z);
+    const off = a => Math.abs(Math.atan2(Math.sin(a-b.mesh.rotation.y), Math.cos(a-b.mesh.rotation.y)));
+    const hurt = now - b.hurtAt < 2500, sight = b.gun === 'awm' ? 32 : 20;
     let target = null, td = 1e9, near = null, nd = 1e9;
-    if (training()) {
-      if (!b.goal || Math.hypot(b.goal.x-b.pos.x, b.goal.z-b.pos.z) < 1) {
-        let c, r; do { c = Math.random()*W|0; r = Math.random()*H|0; } while (solid(c,r));
-        b.goal = V(wx(c), 0, wz(r)); b.path = [];
-      }
-      near = { pos:b.goal };
-    } else for (const f of foes) {
-      const d = Math.hypot(f.pos.x-b.pos.x, f.pos.z-b.pos.z);
+    if (!training()) for (const f of foes) {
+      const d = dist(f.pos);
       if (d < nd) { nd = d; near = f; }
-      if (d < 18 && d < td && canSee(b.pos, f.pos, f.low)) { td = d; target = f; }
+      // só enxerga o que está na frente (ou bem perto, ou depois de levar tiro)
+      if (d < sight && d < td && (hurt || d < 4 || off(face(f.pos)) < 1.25) && canSee(b.pos, f.pos, f.low)) { td = d; target = f; }
     }
-    let dir = null;
-    if (target && td < 11) {
+    // ouve os tiros do jogador
+    if (!target && !training() && me.alive && me.team !== b.team && now - me.lastShot < 300 && dist(rig.position) < 22) b.clue = rig.position.clone();
+    const reloading = now < b.reloadUntil;
+    if (!reloading && (b.ammo <= 0 || (!target && b.ammo < w.mag/2))) { b.reloadUntil = now + w.reload; b.ammo = w.mag; }
+    if (b.hp < 100 && now - b.hurtAt > 6000) { const old = b.hp|0; b.hp = Math.min(100, b.hp + 10*dt); if ((b.hp|0) !== old) b.tag.userData.draw(b.hp|0); }
+    // ferido: procura um lugar fora da visão do inimigo
+    if (target && b.hp < 40 && !b.cover) for (let i=0;i<25;i++) { const c = Math.random()*W|0, r = Math.random()*H|0, p = V(wx(c), 0, wz(r)); if (!solid(c,r) && dist(p) < 9 && !canSee(p, target.pos)) { b.cover = p; b.path = []; break; } }
+    if (b.cover && (dist(b.cover) < .7 || b.hp > 70)) b.cover = null;
+    if (b.clue && dist(b.clue) < 1.5) b.clue = null;
+    if (target) b.clue = V(target.pos.x, 0, target.pos.z);
+    let goal = null, dir = null, speed = lv.speed * (.9 + b.skill*.15);
+    b.crouch = false;
+    if (b.cover) { goal = b.cover; speed *= 1.15; }
+    else if (target && td < (b.gun === 'doze' ? 6 : b.gun === 'awm' ? 30 : 13)) {
+      if (now > b.strafeT) { b.strafeT = now + 300 + Math.random()*800; b.side = pick([-1,1,-1,1,0]); if (td < 9 && Math.random() < .12*b.skill && !b.jy) b.vy = 4.6; }
       const n = V(target.pos.x-b.pos.x, 0, target.pos.z-b.pos.z).normalize();
-      dir = V(n.z*b.side, 0, -n.x*b.side).addScaledVector(n, td < 4 ? -.7 : .25).normalize();
-      if (Math.random() < dt*.8) b.side *= -1;
-      b.path = [];
-    } else if (near || (dom.on && dom.kind !== 'elim')) {
-      if (now > b.think || !b.path.length) { b.path = path(b.pos, dom.on && dom.kind !== 'elim' ? domGoal(b) : near.pos); b.think = now + 700 + Math.random()*500; }
-      while (b.path.length && Math.hypot(b.path[0].x-b.pos.x, b.path[0].z-b.pos.z) < .5) b.path.shift();
-      if (b.path.length) dir = V(b.path[0].x-b.pos.x, 0, b.path[0].z-b.pos.z).normalize();
+      dir = V(n.z*b.side, 0, -n.x*b.side).addScaledVector(n, td < 3.5 ? -.7 : b.gun === 'awm' ? 0 : .2);
+      if (!b.side && b.gun !== 'doze') { b.crouch = true; if (b.gun === 'awm' || td > 6) dir.set(0,0,0); }
+      dir = dir.lengthSq() > .01 ? dir.normalize() : null; speed *= b.crouch ? .5 : .85; b.path = [];
+    } else if (dom.on && dom.kind !== 'elim') goal = domGoal(b);
+    else if (b.clue) goal = b.clue;
+    else {
+      // patrulha: cada um pega um caminho; às vezes vai atrás do inimigo mais próximo
+      if (!b.goal || dist(b.goal) < 1.2) { let c, r; do { c = Math.random()*W|0; r = Math.random()*H|0; } while (solid(c,r)); b.goal = near && Math.random() < .6 ? V(near.pos.x, 0, near.pos.z) : V(wx(c), 0, wz(r)); b.path = []; }
+      goal = b.goal;
     }
-    if (dir) { b.pos.addScaledVector(dir, lv.speed*dt); collide(b.pos, .34); }
-    b.mesh.position.copy(b.pos);
-    const far = Math.hypot(b.pos.x-rig.position.x, b.pos.z-rig.position.z) > +cfg.dist;
-    b.mesh.visible = !far;
-    const look = target ? V(target.pos.x-b.pos.x, 0, target.pos.z-b.pos.z) : dir;
-    if (look) b.mesh.rotation.y = Math.atan2(look.x, look.z);
-    if (target) b.reloadUntil = 0; else if (b.shots >= 6) { b.shots = 0; b.reloadUntil = now + GUNS[b.gun].reload; } // visual only
-    animate3(b.mesh, dt, !!dir, lv.speed, false, false, true, !!target, now < b.reloadUntil);
+    if (goal) {
+      if (now > b.think || !b.path.length) { b.path = path(b.pos, goal); b.think = now + 600 + Math.random()*600; }
+      while (b.path.length && dist(b.path[0]) < .5) b.path.shift();
+      if (b.path.length) dir = V(b.path[0].x-b.pos.x, 0, b.path[0].z-b.pos.z).normalize(); else if (goal === b.goal) b.goal = null;
+    }
+    if (dir) { b.pos.addScaledVector(dir, speed*dt); collide(b.pos, .34); }
+    if (b.vy || b.jy) { b.vy -= 15*dt; b.jy = Math.max(0, b.jy + b.vy*dt); if (!b.jy) b.vy = 0; }
+    b.mesh.position.copy(b.pos); b.mesh.position.y += b.jy;
+    b.mesh.visible = Math.hypot(b.pos.x-rig.position.x, b.pos.z-rig.position.z) <= +cfg.dist;
+    // vira aos poucos, como quem arrasta o dedo na tela
+    const want = target ? face(target.pos) : dir ? Math.atan2(dir.x, dir.z) : null;
+    if (want !== null) { const turn = Math.atan2(Math.sin(want-b.mesh.rotation.y), Math.cos(want-b.mesh.rotation.y)); b.mesh.rotation.y += turn * Math.min(1, dt*9*b.skill); }
+    animate3(b.mesh, dt, !!dir, speed, b.crouch, b.jy > 0, true, !!target, now < b.reloadUntil);
     if (!target) { b.seen = 0; continue; }
-    if (!b.seen) b.seen = now + lv.react; // reaction time
-    if (now < b.seen || now < b.next) continue;
-    b.next = now + lv.gap + Math.random()*600; b.lastFire = now;
-    shootAnim(b.mesh); b.shots++;
-    tracer(V(b.pos.x, 1.2, b.pos.z), V(target.pos.x, target.player ? target.pos.y-.35 : 1.2, target.pos.z));
+    if (!b.seen) { b.seen = now + lv.react / b.skill; b.shots = 0; }
+    if (now < b.seen || now < b.next || now < b.reloadUntil || off(want) > .35 || (b.gun === 'doze' && td > 9)) continue;
+    // rajadas curtas com pausa; a mira melhora enquanto continua vendo o alvo
+    const auto = b.gun === 'scar' || b.gun === 'ump';
+    b.shots++; b.ammo--;
+    b.next = now + (b.gun === 'awm' ? 1700 : b.gun === 'doze' ? 950 : auto && b.shots % 4 ? 130 : lv.gap*.7 + Math.random()*400);
+    b.lastFire = now; shootAnim(b.mesh);
+    tracer(V(b.pos.x, 1.2+b.jy, b.pos.z), V(target.pos.x, target.player ? target.pos.y-.35 : 1.2, target.pos.z));
     shotAt(b.gun, b.pos);
-    if (Math.random() > Math.max(.2, .6 - td/40) * lv.aim) continue;
-    const dmg = 6 + Math.random()*5 | 0;
+    const chance = Math.max(.15, .65 - td/45) * lv.aim * b.skill * Math.min(1, .45 + b.shots*.15) * (dir ? .85 : 1);
+    if (Math.random() > chance) continue;
+    const dmg = b.gun === 'awm' ? 45 + Math.random()*20 | 0 : b.gun === 'doze' ? 18 + Math.random()*14 | 0 : 5 + Math.random()*4 | 0;
     if (target.player) hurtMe(dmg, b.name, null, b.team); else if (target.peer !== undefined) send('bhit', { target:target.peer, dmg, by:b.name, t:b.team }); else hurtBot(target.bot, dmg, b.name, b.team);
   }
 }
