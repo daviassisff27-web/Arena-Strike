@@ -466,9 +466,9 @@ function handle(c,m){
     const old=clients.get(n);if(old&&old!==c)old.sock.destroy();c.name=n;clients.set(n,c);return send(c,{t:'hello',uid:ensureUid(n),id:c.id,name:n,pts:user(n).pts,ice:ICE})}
   if(!c.name)return;
   if(['leave','result','botresult'].includes(m.t)&&c.pw?.fly){delete c.pw.fly;send(c,{t:'pw',pw:c.pw})}
-  if(m.t==='botstart'){const com=Object.keys(c.pw||{}).length;c.bot=com?null:{at:Date.now()};if(com)send(c,{t:'ann',text:'Habilidades do dono ligadas: esta partida não vale pontos'});return}
+  if(m.t==='botstart'){c.bot={at:Date.now()};return} // contra bots vale pontos, mesmo com os poderes do dono
   if(m.t==='power'){if(roleOf(c.name)!=='owner'||!POW.includes(m.k))return;
-    c.pw||={};if(m.on){c.pw[m.k]=1;c.bot=null;c.rooms.forEach((_,k)=>{const M=rooms.get(k)?.match;if(M&&!M.done)M.tainted=true})}else delete c.pw[m.k];return send(c,{t:'pw',pw:c.pw})}
+    c.pw||={};if(m.on){c.pw[m.k]=1;c.rooms.forEach((_,k)=>{const M=rooms.get(k)?.match;if(M&&!M.done)M.tainted=true})}else delete c.pw[m.k];return send(c,{t:'pw',pw:c.pw})}
   if(m.t==='bring'){if(!rolePerms(roleOf(c.name)).includes('tp'))return;
     for(const k of c.rooms.keys()){const x=[...rooms.get(k).members].find(y=>y.id===m.peer),p=c.rooms.get(k);
       const M=rooms.get(k).match;if(x&&p&&(!M||roleOf(c.name)==='owner')&&(RANK[roleOf(x.name)]||0)<RANK[roleOf(c.name)]){if(M)M.tainted=true;send(x,{t:'tp',x:+p.x,z:+p.z});const B=bossRec();if(B){B.log=[new Date().toISOString().slice(0,16)+' '+c.name+': tp '+x.name,...(B.log||[])].slice(0,200);save()}}}return}

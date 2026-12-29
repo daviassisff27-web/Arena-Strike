@@ -2752,7 +2752,7 @@ async function checkElite() {
   rk();
 }
 $('rankBtn').addEventListener('click', async () => { await checkElite(); showRank(); });
-roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v26' : 'Online indisponível neste acesso. Use o treino com bots.');
+roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v27' : 'Online indisponível neste acesso. Use o treino com bots.');
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
   clearNades();
@@ -3424,7 +3424,7 @@ scopeEl.innerHTML = '<svg viewBox="-100 -100 200 200" fill="none" stroke="#000">
 $('cross').before(scopeEl);
 let aimPow = 1, aimLock = null;
 try { aimPow = +localStorage.getItem('arena_aim') || 1; } catch (e) {}
-// poder do dono principal (o servidor só liga para ele); na ranqueada a partida não vale pontos
+// poder do dono principal (o servidor só liga para ele); na ranqueada só vale pontos contra bots
 function aimTrack(dt) {
   if (!PW.aim || !me.alive) return void (aimLock = null);
   const eye = camera.getWorldPosition(V()), fwd = camera.getWorldDirection(V());
@@ -3515,7 +3515,7 @@ function step(dt, now) {
     scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i,1);
   }
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v26' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v27' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function loop() {
   requestAnimationFrame(loop);
@@ -4068,7 +4068,7 @@ menu.style.cssText='position:fixed;top:140px;left:calc(env(safe-area-inset-left,
 document.body.append(zap,menu);
 function powers(){menu.textContent='';const item=(t,f,on)=>{const b=btn(t,f,menu);b.style.cssText='min-height:42px;font-size:10px;padding:2px;margin:0;overflow:hidden;border:1px solid #806a20;border-radius:6px;background:'+(on?'#d4af37;color:#000':'#161616;color:#f3e9c8')};
  const can=srv.powers||[];
- [['inv','👻 Invisível'],['speed','⚡ Veloz'],['jump','🦘 Superpulo'],['god','🛡 Invencível'],['regen','❤ Regen.'],['vision','👁 Visão'],['ammo','∞ Munição'],['reload','↻ Recarga'],['esp','◎ ESP'],['fly','🕊 Voar'],['aim','🎯 Aimbot'],['spec','🎥 Espectador']].filter(([k])=>can.includes(k)).forEach(([k,t])=>item(t,()=>{if((ranked||matched)&&!PW[k])feed('Partida com habilidades não vale pontos');NET.api?.power(k,!PW[k])},PW[k]));
+ [['inv','👻 Invisível'],['speed','⚡ Veloz'],['jump','🦘 Superpulo'],['god','🛡 Invencível'],['regen','❤ Regen.'],['vision','👁 Visão'],['ammo','∞ Munição'],['reload','↻ Recarga'],['esp','◎ ESP'],['fly','🕊 Voar'],['aim','🎯 Aimbot'],['spec','🎥 Espectador']].filter(([k])=>can.includes(k)).forEach(([k,t])=>item(t,()=>{if((ranked||matched)&&!PW[k])feed(matched?.bot?'Contra bots: a partida continua valendo pontos':'Contra jogadores reais, habilidades não valem pontos');NET.api?.power(k,!PW[k])},PW[k]));
  if(PW.aim&&can.includes('aim'))item('🎯 Força '+Math.round(aimPow*100)+'%',()=>{aimPow=aimPow>=1?.25:aimPow+.25;try{localStorage.setItem('arena_aim',aimPow)}catch(e){}powers()});
  if(PW.spec)item('👁 Ver próximo',()=>{specI++});
  if(can.includes('tp'))peers.forEach((p,id)=>{item('➜ Ir até '+p.name,()=>{NET.api?.power('tp',true);rig.position.x=p.pos.x;rig.position.z=p.pos.z});if(srv.role==='owner')item('⇦ Trazer '+p.name,()=>NET.api?.bring(id))});
