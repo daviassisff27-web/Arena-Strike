@@ -43,6 +43,36 @@ const GRAFICOS=[
   ['AK empunhadura',/perfil\('madeira',\[\[-\.125,-\.076\]/,()=>"perfil('aco',[[-.125,-.076]"],
   ['AK detalhes',/velhas\.forEach\(o=>o\.visible=false\);/,m=>AK_EXTRA+'  '+m]
 ];
+// granada: braço visível no arremesso, rastro e explosão maior
+function granada(){
+  const tenta=f=>{try{f()}catch(e){console.warn('granada',e)}};
+  const liga=new THREE.SphereGeometry(.022,8,6),vermelho=new THREE.MeshBasicMaterial({color:0xff2a1a});
+  const bola=new THREE.SphereGeometry(1,18,12),anel=new THREE.RingGeometry(.9,1,40),faisca=new THREE.BoxGeometry(.04,.04,.45),fumo=new THREE.SphereGeometry(.07,6,5);
+  // um efeito simples: aparece, muda com o tempo e se remove sozinho
+  const efeito=(obj,dur,passo)=>{scene.add(obj);const t0=performance.now();let ant=t0;const f=()=>{const agora=performance.now(),k=(agora-t0)/dur,dt=(agora-ant)/1000;ant=agora;
+    if(k>=1||!inGame){scene.remove(obj);obj.material.dispose();return}passo(k,dt);requestAnimationFrame(f)};f()};
+  const luz=(cor,op)=>new THREE.MeshBasicMaterial({color:cor,transparent:true,opacity:op,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
+  tenta(()=>{const antes=spawnNade;spawnNade=function(...a){const n=antes(...a);tenta(()=>{n.mesh.scale.setScalar(2.1);
+    const p=new THREE.Mesh(liga,vermelho);p.position.set(0,.15,0);let ult=0;
+    p.onBeforeRender=()=>{const t=performance.now();p.scale.setScalar(1+Math.abs(Math.sin(t/70)));
+      if(t-ult>45){ult=t;const s=new THREE.Mesh(fumo,new THREE.MeshBasicMaterial({color:0xdddddd,transparent:true,opacity:.5,depthWrite:false}));s.position.copy(n.mesh.position);
+        setTimeout(()=>efeito(s,450,k=>{s.scale.setScalar(1+k*2);s.material.opacity=.5*(1-k)}),0)}};
+    n.mesh.add(p)});return n}});
+  tenta(()=>{const antes=boomFx;boomFx=function(at){antes(at);tenta(()=>{
+    for(const [cor,raio,dur] of[[0xfff3c0,3,220],[0xff7a18,5.2,480],[0xd62a00,6.5,700]]){const m=new THREE.Mesh(bola,luz(cor,.9));m.position.copy(at);efeito(m,dur,k=>{m.scale.setScalar(.4+raio*(1-(1-k)*(1-k)*(1-k)));m.material.opacity=.9*(1-k)})}
+    const r=new THREE.Mesh(anel,luz(0xffd9a0,1));r.rotation.x=-Math.PI/2;r.position.set(at.x,floorAt(at.x,at.z,at.y)+.12,at.z);efeito(r,650,k=>{r.scale.setScalar(.5+k*12);r.material.opacity=1-k});
+    const n=+cfg.fx?36:12;
+    for(let i=0;i<n;i++){const m=new THREE.Mesh(faisca,luz(0xffc23a,1)),v=V(rnd(-1,1),rnd(.1,1.4),rnd(-1,1)).normalize().multiplyScalar(rnd(8,18));m.position.copy(at);
+      efeito(m,rnd(450,900),(k,dt)=>{v.y-=20*dt;m.position.addScaledVector(v,dt);m.lookAt(m.position.clone().add(v));m.material.opacity=1-k})}
+    const perto=clamp(1.3-Math.hypot(at.x-rig.position.x,at.z-rig.position.z)/14,0,1.3);
+    nadeLight.intensity=14;shake=Math.max(shake,perto*1.3);
+    if(perto>0){const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:5;background:radial-gradient(#fff8d0,#ff7a00 60%,transparent);transition:opacity .45s;opacity:'+Math.min(.85,perto);
+      document.body.appendChild(d);requestAnimationFrame(()=>requestAnimationFrame(()=>d.style.opacity=0));setTimeout(()=>d.remove(),600)}
+  })}});
+}
+const BRACO=[['granada: braço visível',/if\(cena===vmScene&&typeof throwT!=='undefined'&&throwT>-1\)return;return desenha\.call\(this,cena,cam\)/,
+  ()=>"if(cena===vmScene&&typeof throwT!=='undefined'&&throwT>-1){const some=cena.children.filter(o=>o.visible&&o!==throwArm&&!o.isLight);some.forEach(o=>o.visible=false);desenha.call(this,cena,cam);some.forEach(o=>o.visible=true);return}return desenha.call(this,cena,cam)"]];
+const JOGO=[['granada: dano maior',/const nadeDamage = [^\n]*/,()=>'const nadeDamage = d => d <= 3 ? 200 : d <= 5 ? 80 : d <= 8.5 ? Math.round(65 - (d-5)/3.5*50) : 0;']];
 const ler=fs.readFile;
 fs.readFile=function(p,...args){
   const nome=path.basename(String(p));
@@ -51,11 +81,12 @@ fs.readFile=function(p,...args){
   return ler.call(fs,p,...args,(err,data)=>{
     if(err)return cb(err,data);
     try{
-      const texto=data.toString('utf8');
+      let texto=data.toString('utf8');
       if(nome==='net.js')return cb(null,Buffer.from(aplicar(texto,REDE,'net.js')));
+      texto=texto.includes('nadeDamage')?aplicar(texto,JOGO,'index.html'):texto;
       const e=texto.lastIndexOf('</script>');
       if(e<0)return cb(null,data);
-      const extra=aplicar(fs.readFileSync(path.join(__dirname,'graficos.js'),'utf8'),GRAFICOS,'graficos.js');
+      const extra=aplicar(fs.readFileSync(path.join(__dirname,'graficos.js'),'utf8'),[...GRAFICOS,...BRACO],'graficos.js')+'\n;('+granada+')();';
       console.log('graficos.js ligado');
       cb(null,Buffer.from(texto.slice(0,e)+'\n'+extra+'\n'+texto.slice(e)));
     }catch(x){console.error(nome+' sem ajustes:',x.message);cb(null,data)}
