@@ -105,8 +105,7 @@ function tela(){
   setTimeout(()=>{
     // tira o botão antigo, se o start.js o criou
     [...document.querySelectorAll('button')].forEach(b=>{if(b!==botao&&b.textContent==='🎯 MISSÕES')b.remove()});
-    const lado=document.getElementById('side');
-    if(lado)lado.appendChild(botao);else{botao.style.cssText='position:fixed;left:10px;bottom:10px;z-index:20;padding:10px';document.body.appendChild(botao)}
+    // o menu do jogo já tem o botão 📋 MISSÕES; aqui ficam só os avisos de missão concluída
     buscar();setInterval(buscar,15000);
   },800);
 }
