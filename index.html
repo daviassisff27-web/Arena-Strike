@@ -1586,7 +1586,24 @@ function ui() {
   $('kd').textContent = `Abates ${me.k} · Mortes ${me.d}`;
   Object.entries(gunModels).forEach(([k,m]) => m.visible = k === me.gun && me.alive);
 }
+let rw = [0,0], rwEnd = 0, rwGrace = 0;
+const porRodada = () => !dom.on && !training() && !custom && !solo && ['1','2','4'].includes(String(picks.mode));
+function rodadaTick(now) {
+  if (!inGame || !porRodada() || (matched && !matched.bot && !matched.end)) return;
+  const vivos = [0,0], total = [0,0], conta = (t, a) => { total[t]++; if (a) vivos[t]++; };
+  actors.forEach(a => { conta(a.team, a.alive); if (!a.alive) a.respawnAt = 1e12; });
+  peers.forEach(p => conta(p.team, p.alive));
+  conta(me.team, me.alive); if (!me.alive) me.respawnAt = 1e12;
+  if (now < rwGrace || !total[0] || !total[1]) return;
+  if (!rwEnd) { if (!vivos[0] || !vivos[1]) rwEnd = now + 1500; return; }
+  if (now < rwEnd) return;
+  rwEnd = 0; rwGrace = now + 3000;
+  if (vivos[0] !== vivos[1]) rw[vivos[0] > vivos[1] ? 0 : 1]++;
+  respawn(); if (!matched?.mix || matched.host) actors.forEach(placeBot);
+  feed('Rodada ' + (rw[0] + rw[1]) + ' · Azul ' + rw[0] + ' x ' + rw[1] + ' Vermelho'); ui();
+}
 function teamScores() {
+  if (porRodada()) return [rw[0], rw[1]];
   if (botsOn()) return botScore.slice();
   const s = [0,0]; s[me.team] += me.k;
   peers.forEach(p => { if (p.round === round) s[p.team] += p.k; });
@@ -2128,7 +2145,7 @@ function upsertPeer(id, s) {
     mesh.userData.parts.forEach(m => m.userData.peer = id);
     p = { name, team, mesh, tag, hp:100, pos:V(num(s.x),0,num(s.z)), to:V(), yaw:num(s.yaw) };
     peers.set(id, p);
-    if (humans() === 1) { me.k = me.d = 0; botScore = [0,0]; ui(); }
+    if (humans() === 1) { rw = [0,0]; me.k = me.d = 0; botScore = [0,0]; ui(); }
     feed(name + ' entrou no time ' + TEAM_NAME[team]);
   }
   if (p.hp !== hp) p.tag.userData.draw(hp);
@@ -2746,7 +2763,7 @@ function setup() {
   clearNades();
   applyCfg(); me.name = $('nick').value.trim().slice(0,14) || 'Jogador';
   me.primary = me.gun = loadout()[0]; gfx = cfg.q >= 3 ? 'bonito' : 'leve';
-  me.team = picks.team === '1' ? 1 : 0; me.k = me.d = 0; botScore = [0,0]; round = 0; slot = sub = 0; warned = false;
+  rw = [0,0]; rwEnd = rwGrace = 0; me.team = picks.team === '1' ? 1 : 0; me.k = me.d = 0; botScore = [0,0]; round = 0; slot = sub = 0; warned = false;
   if (CFG.maps[picks.map]?.off) picks.map = String([0,1,2,3,4,5].find(i => !CFG.maps[i]?.off) ?? picks.map);
   if (CFG.modes[picks.mode]?.off) picks.mode = ['4','2','1','train'].find(m => !CFG.modes[m]?.off) ?? picks.mode;
   sharp = 1; slow = 0; loadMap(+picks.map); buildWorld(); resize();
@@ -3102,10 +3119,10 @@ function elimTick(now) {   // sem reaparecer até a rodada acabar; na sala, o cr
   actors.forEach(a => { if (!a.alive) dead[a.team]++; });
   if (!me.alive) dead[me.team]++;
   if (dom.net) peers.forEach(p => { if (!p.alive) dead[p.team]++; });
-  if (now > (dom.grace || 0) && (dead[0] || dead[1]) && !dom.endAt) dom.endAt = now + 1500;
+  if (now > (dom.grace || 0) && (!alive[0] || !alive[1]) && !dom.endAt) dom.endAt = now + 1500;
   if (now > (dom.grace || 0) && ((dom.endAt && now > dom.endAt) || !dom.left)) {
     dom.endAt = 0;
-    if (dead[0] !== dead[1]) dom.wins[dead[0] < dead[1] ? 0 : 1]++;
+    if (alive[0] !== alive[1]) dom.wins[alive[0] > alive[1] ? 0 : 1]++;
     dom.round = (dom.round || 0) + 1; dom.grace = now + (dom.net ? 4000 : 500);
     if (Math.max(...dom.wins) >= 4) { domEnd(...dom.wins, now); dom.left = 180; }
     else { dom.left = 180; respawn(); actors.forEach(placeBot); feed('Rodada ' + (dom.round + 1) + ' · Azul ' + dom.wins[0] + ' x ' + dom.wins[1] + ' Vermelho'); }
@@ -3355,7 +3372,7 @@ function endMatch(a, b, now) {
   $('banner').style.display = 'block'; bannerUntil = now + 4000;
   if (a !== b) career[(a > b ? 0 : 1) === me.team ? 'w' : 'l']++;
   if (a !== b && rankedMatch && (a > b ? 0 : 1) === me.team && random() < BOX_CHANCE) { inv = loadInv(); inv.boxes++; saveInv(); boxBadge(); $('banner').textContent += '  +1 CAIXA'; }
-  save(); me.k = me.d = 0; botScore = [0,0]; streak = 0; actors.forEach(o => o.k = o.d = 0);
+  save(); rw = [0,0]; me.k = me.d = 0; botScore = [0,0]; streak = 0; actors.forEach(o => o.k = o.d = 0);
   respawn(); actors.forEach(placeBot);
 }
 function nextMatch(a, b, now) { round = ++sub; netEnd = 0; endMatch(a, b, now); presence(); rotateMap(); }
@@ -3449,7 +3466,7 @@ holo.innerHTML = `<svg viewBox="-50 -50 100 100" width="100%" height="100%" styl
 setInterval(() => { if (!inGame) holo.style.display = 'none'; }, 300);
 function step(dt, now) {
   rounds(now);
-  if (!me.alive && now > me.respawnAt) respawn();
+  rodadaTick(now); if (!me.alive && now > me.respawnAt) respawn();
   if (me.alive) {
     const f = V(-Math.sin(yaw), 0, -Math.cos(yaw)), r = V(Math.cos(yaw), 0, -Math.sin(yaw));
     const dir = V().addScaledVector(f, -move.y).addScaledVector(r, move.x);
