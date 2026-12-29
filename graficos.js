@@ -114,6 +114,7 @@ tenta('ak47',()=>{const g=gunModels.ak47;if(!g)return;
   // PBR só enquanto a peça está sem skin
   const veste=()=>{for(const m of novas)if(m.userData.pbr&&m.material===m.userData.base&&!pele&&!m.material.map&&!+cfg.sk)m.material=m.userData.pbr};
   veste();setInterval(()=>tenta('ak47 material',veste),1000)});
-// ao lançar a granada, esconde as armas para a pistola não aparecer
-tenta('granada',()=>{const antes=step;step=function(...a){antes(...a);if(throwT>-1)for(const m of Object.values(gunModels))m.visible=false}});
+// durante o lançamento não desenha braço nem armas (a camada de 1ª pessoa); a granada continua aparecendo
+tenta('granada',()=>{const desenha=renderer.render;renderer.render=function(cena,cam){
+  if(cena===vmScene&&typeof throwT!=='undefined'&&throwT>-1)return;return desenha.call(this,cena,cam)}});
 }
