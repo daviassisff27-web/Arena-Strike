@@ -362,7 +362,6 @@ const PATCH=[
 // ---- correções dos mapas (se um trecho já estiver corrigido no index.html, o ajuste é só ignorado) ----
 PATCH.push(
   [`if (gfx === 'bonito') world.add(ground);`, `world.add(ground);`],
-  [`PlaneGeometry(W*S+120, H*S+120), new THREE.MeshLambertMaterial({ color: 0x3f8a2a }));`, `PlaneGeometry(W*S+440, H*S+440), new THREE.MeshLambertMaterial({ color: THEMES[mapId] ? THEMES[mapId].ground : 0x3f8a2a }));`],
   [`o.position.set(Math.cos(a)*(W*S/2+rnd(4,9)), 0, Math.sin(a)*(H*S/2+rnd(4,9)));`, `const k = 1/Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
     o.position.set(Math.cos(a)*k*(W*S/2+rnd(4,9)), 0, Math.sin(a)*k*(H*S/2+rnd(4,9)));`],
   [`if (t.roof === 'arch') deco.cyl(sz/2, sz/2, sx, t.roofColor, [x, tall, z], [0,0,Math.PI/2], [.6,1,1], 16);`, `if (t.roof === 'arch') { const g = new THREE.CylinderGeometry(sz/2+.07, sz/2+.07, sx+.14, 16, 1, false, 0, Math.PI); g.rotateZ(Math.PI/2); g.scale(1,.6,1);
@@ -419,10 +418,6 @@ function ownerConsole(){
   setInterval(async()=>{let own=false;if(localStorage.getItem('arena_token'))try{own=(await call({})).role==='owner'}catch{}open.style.display=own?'block':'none';if(!own)box.style.display='none'},4000);
 }
 // ---- miniaturas 3D das skins e Doze sem mão na prévia ----
-PATCH.push(
-  [`for (let i=0;i<4;i++) { const y = -.085-i*.024; pmm.limb`, `if (!bare) for (let i=0;i<4;i++) { const y = -.085-i*.024; pmm.limb`],
-  [`pmm.ball(.042,glove,[-.03,-.115,-.28]`, `if (!bare) pmm.ball(.042,glove,[-.03,-.115,-.28]`]
-);
 function skinThumbs(){
   const cache={};let r,sc,cam;
   function thumb(kind,i){
@@ -432,6 +427,8 @@ function skinThumbs(){
     const m=['scar','ump','deagle','doze'].includes(kind)?buildGunModel(kind,true):gunModels[kind].clone(),hands=[];
     m.traverse(o=>{if(o.material===gloveMat||o.material===sleeveMat)hands.push(o)});hands.forEach(o=>o.parent.remove(o));
     m.traverse(o=>{if(o.material===metalMat)o.userData.metal=true;if(o.userData.metal)paintSkin(o,i)});
+    // este é outro renderizador: os materiais PBR (com o céu refletido do jogo) viram Phong só na miniatura
+    m.traverse(o=>{const x=o.material;if(x?.isMeshStandardMaterial)o.material=new THREE.MeshPhongMaterial({color:x.color,map:x.map,emissive:x.emissive,emissiveMap:x.emissiveMap,vertexColors:x.vertexColors,shininess:60})});
     m.visible=true;m.position.set(0,0,0);m.rotation.set(0,0,0);sc.add(m);m.updateMatrixWorld(true);
     const b=new THREE.Box3().setFromObject(m),c=b.getCenter(new THREE.Vector3()),z=b.getSize(new THREE.Vector3()),w=Math.max(z.z,z.y*260/110)*.54;
     cam.left=-w;cam.right=w;cam.top=w*110/260;cam.bottom=-w*110/260;cam.updateProjectionMatrix();cam.position.set(c.x+3,c.y,c.z);cam.lookAt(c);
