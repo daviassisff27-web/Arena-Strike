@@ -56,7 +56,8 @@ input[type=range]{width:100%}
 #menuBtn{left:10px;top:30px;width:34px;height:34px}
 #micBtn{left:52px;top:30px;width:34px;height:34px}
 #fullBtn{left:94px;top:30px;width:34px;height:34px}
-#kits{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:9px;background:#d93830;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center}
+#nadeBtn{margin-right:158px;bottom:172px}
+#kits,#nadeN{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:9px;background:#d93830;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center}
 #joy{position:absolute;width:104px;height:104px;border-radius:50%;background:rgba(10,22,34,.4);border:2px solid rgba(255,255,255,.6)}
 #knob{position:absolute;width:46px;height:46px;left:27px;top:27px;border-radius:50%;background:rgba(255,255,255,.35);border:2px solid #fff}
 #fps{position:absolute;left:10px;top:8px;font:700 11px monospace;text-shadow:0 1px 2px #000}
@@ -267,6 +268,7 @@ const TARGET = '<circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M1
  ['crouchBtn','Agachar','<circle cx="14" cy="5" r="2"/><path d="M13 9l-5 4 6 2-1 6M8 13l-3 7M13 9l5 4"/>','r'],
  ['slideBtn','Deslizar','<circle cx="17" cy="6" r="2"/><path d="M15 10l-6 5 9 1M9 15l-6 3M3 21h17M2 10h5M3 6h6"/>','r'],
  ['reloadBtn','Recarregar','<path d="M20 12a8 8 0 1 1-3-6.2M18 2v5h-5"/>','r'],
+ ['nadeBtn','Granada','<circle cx="12" cy="15" r="6"/><path d="M10 9V6h4v3M14 6l4-2v6"/>','r','<span id="nadeN">2</span>'],
  ['swapBtn','Trocar','<path d="M4 8h15l-4-4M20 16H5l4 4"/>','r'],
  ['fire2','',TARGET,''],
  ['runBtn','Correr','<path d="M5 6l6 6-6 6M13 6l6 6-6 6"/>',''],
@@ -1573,6 +1575,8 @@ const training = () => picks.mode === 'train';
 let ranked = false, fair = false;
 const GOALS = { 1:10, 2:15, 4:30, 5:30, 6:40, 8:50 };
 const LEVELS = [{react:750,gap:900,aim:.65,speed:2.9},{react:450,gap:650,aim:1,speed:3.4},{react:250,gap:480,aim:1.25,speed:3.9}];
+// ranqueada: reagem mais rápido, miram melhor, correm mais, batem mais forte e usam granada (sobe com os pontos)
+const RANK_LEVELS = [{react:280,gap:420,aim:1.35,speed:3.9},{react:200,gap:340,aim:1.6,speed:4.3},{react:130,gap:260,aim:1.95,speed:4.7}];
 const actors = []; // bots
 const peers = new Map();
 let room = null, myPeer = null, inGame = false, online = false, warned = false, round = 0, botScore = [0,0];
@@ -1745,7 +1749,7 @@ function mixBots(dt, now) {
 function updateBots(dt, now) {
   if (matched?.mix && mixBots(dt, now)) return;
   if (!botsOn()) { if (actors.length) clearBots(); return; }
-  const lv = LEVELS[matched?.bot ? (rank.pts < 1600 ? 0 : rank.pts < 2200 ? 1 : 2) : picks.bot];
+  const lv = matched ? RANK_LEVELS[rank.pts < 1600 ? 0 : rank.pts < 2200 ? 1 : 2] : LEVELS[picks.bot];
   for (const b of actors) {
     if (!b.alive) { animate3(b.mesh, dt, false, 0, false, false, false); if (now > b.respawnAt) placeBot(b); continue; }
     const w = GUNS[b.gun], foes = actors.filter(a => a.alive && a.team !== b.team).map(a => ({ pos:a.pos, bot:a }));
@@ -1753,13 +1757,13 @@ function updateBots(dt, now) {
     if (matched?.mix) peers.forEach((p, id) => { if (p.alive && p.team !== b.team) foes.push({ pos:p.pos, peer:id }); });
     const dist = p => Math.hypot(p.x-b.pos.x, p.z-b.pos.z), face = p => Math.atan2(p.x-b.pos.x, p.z-b.pos.z);
     const off = a => Math.abs(Math.atan2(Math.sin(a-b.mesh.rotation.y), Math.cos(a-b.mesh.rotation.y)));
-    const hurt = now - b.hurtAt < 2500, sight = b.gun === 'awm' ? 32 : 20;
+    const hurt = now - b.hurtAt < 2500, sight = b.gun === 'awm' ? 38 : matched ? 29 : 20;
     let target = null, td = 1e9, near = null, nd = 1e9;
     if (!training()) for (const f of foes) {
       const d = dist(f.pos);
       if (d < nd) { nd = d; near = f; }
       // só enxerga o que está na frente (ou bem perto, ou depois de levar tiro)
-      if (d < sight && d < td && (hurt || d < 4 || off(face(f.pos)) < 1.25) && canSee(b.pos, f.pos, f.low)) { td = d; target = f; }
+      if (d < sight && d < td && (hurt || d < 4 || off(face(f.pos)) < (matched ? 1.9 : 1.25)) && canSee(b.pos, f.pos, f.low)) { td = d; target = f; }
     }
     // ouve os tiros do jogador
     if (!target && !training() && me.alive && me.team !== b.team && now - me.lastShot < 300 && dist(rig.position) < 22) b.clue = rig.position.clone();
@@ -1802,6 +1806,7 @@ function updateBots(dt, now) {
     animate3(b.mesh, dt, !!dir, speed, b.crouch, b.jy > 0, true, !!target, now < b.reloadUntil);
     if (!target) { b.seen = 0; continue; }
     if (!b.seen) { b.seen = now + lv.react / b.skill; b.shots = 0; }
+    if (matched) botNade(b, target, td, now);
     if (now < b.seen || now < b.next || now < b.reloadUntil || off(want) > .35 || (b.gun === 'doze' && td > 9)) continue;
     // rajadas curtas com pausa; a mira melhora enquanto continua vendo o alvo
     const auto = b.gun === 'scar' || b.gun === 'ump';
@@ -1812,7 +1817,7 @@ function updateBots(dt, now) {
     shotAt(b.gun, b.pos);
     const chance = Math.max(.15, .65 - td/45) * lv.aim * b.skill * Math.min(1, .45 + b.shots*.15) * (dir ? .85 : 1);
     if (Math.random() > chance) continue;
-    const dmg = b.gun === 'awm' ? 45 + Math.random()*20 | 0 : b.gun === 'doze' ? 18 + Math.random()*14 | 0 : 5 + Math.random()*4 | 0;
+    const dmg = b.gun === 'awm' ? (matched ? 70 : 45) + Math.random()*20 | 0 : b.gun === 'doze' ? (matched ? 30 : 18) + Math.random()*14 | 0 : (matched ? 9 : 5) + Math.random()*(matched ? 6 : 4) | 0;
     if (target.player) hurtMe(dmg, b.name, null, b.team); else if (target.peer !== undefined) send('bhit', { target:target.peer, dmg, by:b.name, t:b.team }); else hurtBot(target.bot, dmg, b.name, b.team);
   }
 }
@@ -1824,7 +1829,7 @@ function respawn() {
   yaw = me.team ? 0 : Math.PI; pitch = 0;
   Object.assign(me, { hp:100, alive:true, kits:3, reloadAt:0, safeUntil:performance.now()+1500,
     ammo:Object.fromEntries(Object.entries(GUNS).map(([k,w]) => [k, w.mag])) });
-  crouch = false; $('crouchBtn').classList.remove('on'); jumpY = jumpV = slideT = 0;
+  crouch = false; $('crouchBtn').classList.remove('on'); jumpY = jumpV = slideT = 0; me.nades = NADE_MAX; throwT = -1; throwArm.visible = false; updateNadeHud();
   $('dead').style.display = 'none'; ui();
 }
 function hurtMe(dmg, by, killerPeer, byTeam) {
@@ -1931,6 +1936,183 @@ function blast(w, origin, dir) {
   });
   if (landed) career.hits++;
   send('shoot', { from:origin.toArray(), to:mid.toArray(), g:'doze' });
+}
+
+// ---------- granada ----------
+const NADE_MAX = 2, NADE_G = 14;
+const nades = [], booms = [];
+const nadeBodyMat = new THREE.MeshPhongMaterial({ color:0x39522a, shininess:40 }), nadeMetalMat = new THREE.MeshPhongMaterial({ color:0xb9bec4, shininess:90 });
+function nadeMesh() {
+  const g = new THREE.Group();
+  const add = (geo, mat, x=0, y=0, z=0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.frustumCulled = false; g.add(m); return m; };
+  add(new THREE.SphereGeometry(.075,12,10), nadeBodyMat).scale.y = 1.2;
+  [-.035,.02].forEach(y => add(new THREE.TorusGeometry(.073,.006,6,18), nadeMetalMat, 0, y, 0).rotation.x = Math.PI/2);
+  add(new THREE.CylinderGeometry(.028,.034,.04,10), nadeMetalMat, 0, .105, 0);
+  add(new THREE.BoxGeometry(.018,.11,.03), nadeMetalMat, .058, .06, 0).rotation.z = -.45; // alavanca
+  add(new THREE.TorusGeometry(.026,.005,6,16), nadeMetalMat, -.045, .125, 0);             // pino
+  return g;
+}
+// mão que arremessa (primeira pessoa)
+const throwArm = new THREE.Group(); throwArm.visible = false; vmScene.add(throwArm);
+{ const limb = (mat, a, b, ra, rb) => { const A = V(...a), d = V(...b).sub(A), len = d.length(), m = new THREE.Mesh(new THREE.CylinderGeometry(rb, ra, len, 10), mat);
+    m.position.copy(A).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(V(0,1,0), d.normalize()); m.frustumCulled = false; throwArm.add(m); };
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(.11,.05,.1), gloveMat); palm.position.set(0,-.085,.01); palm.frustumCulled = false; throwArm.add(palm);
+  for (let i=0;i<4;i++) limb(gloveMat, [-.045+i*.03,-.08,-.035], [-.045+i*.03,.01,-.085], .016, .014);
+  limb(gloveMat, [.05,-.08,.02], [.09,-.01,-.02], .019, .016);
+  limb(sleeveMat, [0,-.1,.05], [.16,-.4,.4], .045, .08);
+  const held = nadeMesh(); held.name = 'held'; throwArm.add(held); }
+let throwT = -1, shake = 0;
+const nadeLight = new THREE.PointLight(0xffa040, 0, 16); scene.add(nadeLight);
+function glowTex(inner, outer, mid) {
+  return canvasTex(64,64,g => { const gr = g.createRadialGradient(32,32,0,32,32,31); gr.addColorStop(0,inner); if (mid) gr.addColorStop(.6,mid); gr.addColorStop(1,outer); g.fillStyle = gr; g.fillRect(0,0,64,64); }, false);
+}
+const fireTex = glowTex('rgba(255,250,200,1)','rgba(255,60,0,0)','rgba(255,140,20,.85)'), smokeTex = glowTex('rgba(62,58,55,.95)','rgba(62,58,55,0)','rgba(74,68,62,.7)');
+const debrisGeo = new THREE.BoxGeometry(.09,.09,.09), debrisMat = new THREE.MeshBasicMaterial({ color:0x3a3128 });
+
+function updateNadeHud() { const el = $('nadeN'); if (el) el.textContent = PW.ammo ? '∞' : (me.nades ?? NADE_MAX); }
+function spawnNade(pos, vel, owner) {
+  const mesh = nadeMesh(); mesh.scale.setScalar(1.4); mesh.position.copy(pos); scene.add(mesh);
+  const n = { mesh, p:pos.clone(), v:vel.clone(), t:owner.ghost ? 2.8 : 2.2, ...owner };
+  nades.push(n); return n;
+}
+function throwNade() {
+  if (!inGame || !me.alive || throwT >= 0 || PW.spec) return;
+  if (!PW.ammo && (me.nades ?? NADE_MAX) <= 0) return feed('Sem granadas: você recebe mais ao renascer');
+  if (!PW.ammo) me.nades = (me.nades ?? NADE_MAX) - 1;
+  throwT = 0; healAt = 0; me.safeUntil = 0; me.reloadAt = 0; me.lastShot = performance.now() + 450; firing = false; setAim(false);
+  const held = throwArm.getObjectByName('held'); held.visible = true;
+  beep(900, .04); updateNadeHud();
+}
+function releaseNade() {
+  const dir = camera.getWorldDirection(V()), eyePos = camera.getWorldPosition(V());
+  const from = rig.position.clone().addScaledVector(dir, .45); // nasce perto do corpo, para não atravessar parede
+  if (solid(cellC(from.x), cellR(from.z)) && from.y < eaveOf(cellC(from.x), cellR(from.z))) from.copy(rig.position);
+  const vel = dir.multiplyScalar(15).add(V(0,3.5,0));
+  spawnNade(from, vel, { by:me.name, team:me.team, mine:true });
+  send('nade', { p:from.toArray(), v:vel.toArray() });
+}
+// quem pode ser atingido por uma granada do time `team`
+function nadeFoes(team) {
+  const list = actors.filter(a => a.alive && a.team !== team).map(a => ({ bot:a, pos:a.pos, y:a.jy || 0 }));
+  peers.forEach((p, id) => { if (p.alive && p.team !== team) list.push({ peer:id, pos:p.pos, y:p.mesh.position.y }); });
+  if (me.alive && me.team !== team) list.push({ self:true, pos:rig.position, y:jumpY });
+  return list;
+}
+// acertou em cheio: morte; perto: metade da vida; longe: cada vez menos
+const nadeDamage = d => d <= 2.2 ? 200 : d <= 3.8 ? 55 : d <= 6.5 ? Math.round(50 - (d-3.8)/2.7*42) : 0;
+function explode(n) {
+  scene.remove(n.mesh);
+  const at = n.p.clone();
+  boomFx(at);
+  if (n.ghost) return;
+  if (n.mine) send('boom', { p:at.toArray() });
+  const from = V(at.x, at.y > 2 ? at.y : 0, at.z);
+  nadeFoes(n.team).forEach(f => {
+    const d = Math.hypot(f.pos.x-at.x, f.pos.z-at.z, f.y + .9 - at.y), dmg = nadeDamage(d);
+    if (!dmg || !canSee(from, V(f.pos.x, f.y > 2 ? f.y : 0, f.pos.z))) return;
+    if (f.bot) {
+      const dealt = hurtBot(f.bot, dmg, n.by, n.team);
+      if (n.mine && dealt) { career.hits++; popDamage(V(f.pos.x, f.y+1.5, f.pos.z), dealt, !f.bot.alive, false); if (!f.bot.alive) { me.k++; ui(); killNotice(f.bot.name); } }
+    } else if (f.self) hurtMe(dmg, n.by, null, n.team);
+    else if (n.mine) { send('hit', { target:f.peer, dmg:Math.min(100, dmg), gun:'nade' }); popDamage(V(f.pos.x, f.y+1.5, f.pos.z), Math.min(100, dmg), false, false); }
+    else send('bhit', { target:f.peer, dmg:Math.min(100, dmg), by:n.by, t:n.team, n:1 });
+  });
+}
+function nadeSound(at) {
+  try {
+    const ctx = audio();
+    if (!sounds.nade) {
+      const len = ctx.sampleRate*1.3 | 0, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+      let low = 0;
+      for (let i=0;i<len;i++) { const t = i/ctx.sampleRate; low += (Math.random()*2-1 - low)*.08;
+        d[i] = Math.max(-1, Math.min(1, low*4*Math.exp(-t*4) + (Math.random()*2-1)*Math.exp(-t*30) + Math.sin(2*Math.PI*(62*t - 18*t*t))*Math.exp(-t*3.5))); }
+      sounds.nade = buf;
+    }
+    const dist = Math.hypot(at.x-rig.position.x, at.z-rig.position.z);
+    play('nade', clamp(1.2 - dist*.028, .15, 1.2), 0, Math.max(600, 9000 - dist*300));
+  } catch (e) {}
+}
+function boomFx(at) {
+  nadeSound(at);
+  const floor = floorAt(at.x, at.z, at.y), g = new THREE.Group(); scene.add(g);
+  const parts = [];
+  const sprite = (tex, pos, size, grow, life, vel, additive, delay=0) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false, blending:additive ? THREE.AdditiveBlending : THREE.NormalBlending }));
+    s.position.copy(pos); s.scale.setScalar(size); g.add(s); parts.push({ o:s, size, grow, life, t:-delay, vel });
+  };
+  sprite(fireTex, at, 2.5, 30, .3, V(), true); // clarão
+  const many = +cfg.fx ? 1 : .35;
+  for (let i=0;i<22*many;i++) sprite(fireTex, at, rnd(1.2,2.2), rnd(3,6), rnd(.45,.9), V(rnd(-7,7), rnd(1,7), rnd(-7,7)), true);
+  for (let i=0;i<18*many;i++) sprite(smokeTex, V(at.x+rnd(-1.4,1.4), at.y+rnd(.2,1.4), at.z+rnd(-1.4,1.4)), rnd(2,3), rnd(.9,1.8), rnd(1.8,3), V(rnd(-1.2,1.2), rnd(.8,2.2), rnd(-1.2,1.2)), false, rnd(.08,.3));
+  for (let i=0;i<18*many;i++) { const m = new THREE.Mesh(debrisGeo, i%3 ? debrisMat : sparkMats[0]); m.position.copy(at); g.add(m); parts.push({ o:m, debris:true, t:0, life:rnd(.6,1.1), vel:V(rnd(-7,7), rnd(3,9), rnd(-7,7)) }); }
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.85,1,36), new THREE.MeshBasicMaterial({ color:0xffd9a0, transparent:true, side:THREE.DoubleSide, depthWrite:false }));
+  ring.rotation.x = -Math.PI/2; ring.position.set(at.x, floor+.05, at.z); g.add(ring); parts.push({ o:ring, ring:true, t:0, life:.4 });
+  const mark = new THREE.Mesh(new THREE.CircleGeometry(1.5,24), new THREE.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:.5, depthWrite:false }));
+  mark.rotation.x = -Math.PI/2; mark.position.set(at.x, floor+.02, at.z); g.add(mark); parts.push({ o:mark, mark:true, t:0, life:8 });
+  nadeLight.position.set(at.x, at.y+.8, at.z); nadeLight.intensity = 5;
+  shake = Math.max(shake, clamp(1.2 - Math.hypot(at.x-rig.position.x, at.z-rig.position.z)/11, 0, 1));
+  booms.push({ g, parts });
+}
+function clearNades() {
+  nades.splice(0).forEach(n => scene.remove(n.mesh));
+  booms.splice(0).forEach(b => scene.remove(b.g));
+  throwT = -1; throwArm.visible = false; shake = 0; nadeLight.intensity = 0; renderer.domElement.style.transform = '';
+}
+function updateNades(dt) {
+  if (throwT >= 0) { // puxa para trás, lança e abaixa a mão
+    const before = throwT; throwT += dt; drawT = 1; throwArm.visible = me.alive;
+    const back = Math.min(1, throwT/.2), go = clamp((throwT-.2)/.16, 0, 1), end = clamp((throwT-.36)/.2, 0, 1);
+    throwArm.position.set(.24 + .08*back - .22*go, -.2 + .12*back + .03*go - .4*end, -.55 + .14*back - .38*go);
+    throwArm.rotation.set(.85*back - 1.9*go, 0, -.25*back + .3*go);
+    throwArm.getObjectByName('held').visible = throwT < .3;
+    if (before < .3 && throwT >= .3 && me.alive) releaseNade();
+    if (throwT > .56) { throwT = -1; throwArm.visible = false; }
+  }
+  for (let i=nades.length-1;i>=0;i--) {
+    const n = nades[i]; n.t -= dt;
+    let hit = false;
+    for (let s=0;s<4 && !hit;s++) {
+      const h = dt/4, p = n.p; n.v.y -= NADE_G*h;
+      for (const k of ['x','z']) { // bate na parede e volta
+        const old = p[k]; p[k] += n.v[k]*h;
+        const c = cellC(p.x), r = cellR(p.z);
+        if (solid(c,r) && p.y < eaveOf(c,r) - .15 && (tile(c,r) !== 'C' || (Math.abs(p.x-wx(c)) < .85 && Math.abs(p.z-wz(r)) < .85))) { p[k] = old; n.v[k] *= -.4; }
+      }
+      p.y += n.v.y*h;
+      const floor = floorAt(p.x, p.z, p.y) + .1;
+      if (p.y < floor) { p.y = floor; if (n.v.y < -2) beep(220, .03); n.v.y = Math.abs(n.v.y) > 2 ? -n.v.y*.35 : 0; n.v.x *= .9; n.v.z *= .9; }
+      // acertou o inimigo em cheio: explode na hora
+      if (!n.ghost && n.v.lengthSq() > 16) hit = nadeFoes(n.team).some(f => Math.hypot(f.pos.x-p.x, f.pos.z-p.z) < .55 && p.y > f.y && p.y < f.y+1.9);
+    }
+    n.mesh.position.copy(n.p); n.mesh.rotation.x += dt*n.v.length(); n.mesh.rotation.z += dt*4;
+    if (hit || n.t <= 0) { nades.splice(i,1); explode(n); }
+  }
+  for (let i=booms.length-1;i>=0;i--) {
+    const b = booms[i]; let alive = false;
+    for (const q of b.parts) {
+      q.t += dt; const k = q.t/q.life;
+      q.o.visible = q.t >= 0 && k < 1; if (k < 1) alive = true; if (!q.o.visible) continue;
+      if (q.ring) { q.o.scale.setScalar(.3 + k*6.5); q.o.material.opacity = .9*(1-k); }
+      else if (q.mark) q.o.material.opacity = .5*Math.min(1, (1-k)*3);
+      else if (q.debris) { q.vel.y -= 18*dt; q.o.position.addScaledVector(q.vel, dt); q.o.rotation.x += 12*dt; }
+      else { q.o.position.addScaledVector(q.vel, dt); q.vel.multiplyScalar(1 - Math.min(1, dt*3)); q.o.scale.setScalar(q.size + q.grow*q.t); q.o.material.opacity = Math.min(1, (1-k)*1.7); }
+    }
+    if (!alive) { scene.remove(b.g); booms.splice(i,1); }
+  }
+  nadeLight.intensity = Math.max(0, nadeLight.intensity - dt*18);
+  shake = Math.max(0, shake - dt*2.2);
+  renderer.domElement.style.transform = shake > 0 ? `translate(${rnd(-12,12)*shake}px,${rnd(-12,12)*shake}px) scale(${1+.04*shake})` : '';
+}
+// bots jogam granada na ranqueada
+function botNade(b, target, td, now) {
+  b.nadeAt ||= now + 4000 + Math.random()*8000;
+  if (now < b.nadeAt || td < 6 || td > 17 || now < b.seen + 300) return;
+  b.nadeAt = now + 9000 + Math.random()*9000;
+  const from = V(b.pos.x, 1.6 + (b.jy || 0), b.pos.z), T = clamp(td/13, .6, 1.3);
+  const vel = V((target.pos.x + rnd(-1.8,1.8) - from.x)/T, ((target.player ? jumpY : 0) + .3 - from.y + .5*NADE_G*T*T)/T, (target.pos.z + rnd(-1.8,1.8) - from.z)/T);
+  spawnNade(from, vel, { by:b.name, team:b.team }).t = T + .5;
+  if (matched?.mix) send('nade', { p:from.toArray(), v:vel.toArray() });
+  if (me.alive && b.team !== me.team) feed('💣 Cuidado: granada!');
 }
 
 // ---------- online ----------
@@ -2042,7 +2224,7 @@ function bind(r) {
   r.on('hit', m => {
     const d = m.data, p = peers.get(m.peer);
     if (m.sameTab || !d || d.target !== myPeer || !p || p.team === me.team) return;
-    hurtMe(clamp(num(d.dmg),0, d.gun === 'doze' ? 100 : 68), p.name, m.peer, p.team);
+    hurtMe(clamp(num(d.dmg),0, d.gun === 'doze' || d.gun === 'nade' ? 100 : 68), p.name, m.peer, p.team);
   });
   r.on('bots', m => { const d = m.data; if (m.sameTab || !matched?.mix || matched.host || !d) return; botSeen = performance.now(); matched.hostPeer = m.peer; botScore = d.s.slice(0,2);
     d.a.forEach(([x,z,ry,hp,al,k,dd], i) => { const b = actors[i]; if (!b) return; const to = V(x,0,z); b.mv = b.to && b.to.distanceTo(to) > .05; if (!b.to || !b.alive) b.pos.copy(to); b.to = to; b.mesh.rotation.y = ry; if (b.hp !== hp) b.tag.userData.draw(hp); b.hp = hp; b.alive = !!al; b.k = k; b.d = dd; }); ui(); });
@@ -2051,7 +2233,12 @@ function bind(r) {
     hurtBot(b, clamp(num(d.dmg),0,100), String(d.by).slice(0,14), d.t ? 1 : 0);
     if (alive && !b.alive) send('kill', { killer:m.peer, kn:String(d.by).slice(0,14), vn:b.name, bot:1 });
   });
-  r.on('bhit', m => { const d = m.data; if (!m.sameTab && matched?.mix && d && d.target === myPeer) hurtMe(clamp(num(d.dmg),0,20), String(d.by).slice(0,14), null, d.t ? 1 : 0); });
+  r.on('nade', m => { const d = m.data; if (m.sameTab || !d || !Array.isArray(d.p) || !Array.isArray(d.v)) return;
+    spawnNade(V(...d.p.slice(0,3).map(x => num(x))), V(...d.v.slice(0,3).map(x => clamp(num(x),-25,25))), { ghost:true, from:m.peer }); });
+  r.on('boom', m => { const d = m.data; if (m.sameTab || !d || !Array.isArray(d.p)) return;
+    const i = nades.findIndex(n => n.ghost && n.from === m.peer), at = V(...d.p.slice(0,3).map(x => num(x)));
+    if (i >= 0) scene.remove(nades.splice(i,1)[0].mesh); boomFx(at); });
+  r.on('bhit', m => { const d = m.data; if (!m.sameTab && matched?.mix && d && d.target === myPeer) hurtMe(clamp(num(d.dmg),0, d.n ? 100 : 20), String(d.by).slice(0,14), null, d.t ? 1 : 0); });
   r.on('kill', m => {
     const d = m.data;
     if (!d) return;
@@ -2153,6 +2340,8 @@ press('reloadBtn', reload);
 press('swapBtn', () => { if (!me.alive) return; const L = loadout(); me.gun = L[(L.indexOf(me.gun)+1) % L.length]; me.reloadAt = 0; ui(); });
 const setCrouch = on => { crouch = on; $('crouchBtn').classList.toggle('on', on); };
 press('crouchBtn', () => setCrouch(!crouch));
+press('nadeBtn', () => throwNade());
+addEventListener('keydown', e => { if (e.code === 'KeyG' && inGame && e.target.tagName !== 'INPUT') throwNade(); });
 press('runBtn', () => { run = !run; $('runBtn').classList.toggle('on', run); });
 press('jumpBtn', () => { if (me.alive && jumpY - floorAt(rig.position.x, rig.position.z, jumpY) < .02) { setCrouch(false); jumpV = PW.jump ? 11 : 5; jumpY += .001; } });
 press('slideBtn', () => {
@@ -2566,9 +2755,10 @@ async function checkElite() {
   rk();
 }
 $('rankBtn').addEventListener('click', async () => { await checkElite(); showRank(); });
-roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v21' : 'Online indisponível neste acesso. Use o treino com bots.');
+roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v22' : 'Online indisponível neste acesso. Use o treino com bots.');
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
+  clearNades();
   applyCfg(); me.name = $('nick').value.trim().slice(0,14) || 'Jogador';
   me.primary = me.gun = loadout()[0]; gfx = cfg.q >= 3 ? 'bonito' : 'leve';
   me.team = picks.team === '1' ? 1 : 0; me.k = me.d = 0; botScore = [0,0]; round = 0; slot = sub = 0; warned = false;
@@ -3304,7 +3494,7 @@ function step(dt, now) {
     scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i,1);
   }
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v21' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v22' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function loop() {
   requestAnimationFrame(loop);
@@ -3314,6 +3504,7 @@ function loop() {
   const dt = Math.min(.05, clock.getDelta());
   if (!inGame) return drawLobby(now);
   step(dt, now);
+  updateNades(dt);
   if (!tpsRender(dt)) { renderer.clear(); renderer.render(scene, camera); espPass(); renderer.clearDepth(); renderer.render(vmScene, vmCam); }
   frames++;
   if (now - fpsAt > 1000) { const fps = Math.round(frames*1000/(now-fpsAt)); $('fps').textContent = fps + ' FPS'; frames = 0; fpsAt = now;
