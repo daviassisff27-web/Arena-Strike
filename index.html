@@ -170,6 +170,10 @@ header h1{order:-1;display:block!important;font-size:19px;line-height:.85;width:
 #pShop .box{width:min(300px,62vw);max-height:100%;overflow-y:auto;margin:0;touch-action:pan-y}
 .it{display:flex;gap:6px;align-items:center;margin:5px 0;padding:7px;border-radius:8px;border:2px solid var(--r);background:linear-gradient(100deg,color-mix(in srgb,var(--r) 30%,#0b1026),#0b1026 70%)}
 .it span{flex:1;font-size:12px;font-weight:800}.it small{display:block;color:var(--r)}.it button{border:0;border-radius:6px;padding:7px;font-weight:900;font-size:11px;background:#ffd21f;color:#111}
+
+#cross{width:4px;height:4px;margin:-2px}
+#cross::before{content:'';position:absolute;left:-10px;top:-10px;width:24px;height:24px;background:linear-gradient(#fff,#fff) center top/2px 7px,linear-gradient(#fff,#fff) center bottom/2px 7px,linear-gradient(#fff,#fff) left center/7px 2px,linear-gradient(#fff,#fff) right center/7px 2px;background-repeat:no-repeat;filter:drop-shadow(0 0 1px #000)}
+#cross.on{background:#ff2a2a}#cross.on::before{filter:brightness(0) saturate(100%) invert(22%) sepia(98%) saturate(6000%) hue-rotate(355deg)}
 </style>
 </head>
 <body>
@@ -222,7 +226,7 @@ header h1{order:-1;display:block!important;font-size:19px;line-height:.85;width:
 <div id="mm"><h2 id="mmTitle"></h2><i></i><p id="mmInfo"></p><button id="mmCancel">CANCELAR BUSCA</button></div>
 <div id="hurt"></div><div id="banner"></div>
 <div class="over" id="dead"><h2>VOCÊ MORREU</h2><p id="deadBy"></p><p>Voltando em instantes...</p></div>
-<div class="over" id="menu"><div class="cf"><nav><h3>Configurações</h3><button data-tab="a" class="on">🔊 Áudio</button><button data-tab="g">🖥 Gráficos</button><button data-tab="c">🎮 Controles</button><button data-tab="u">👤 Conta</button><button id="resume">‹ Voltar</button><button id="quit">Sair da partida</button></nav><main><section data-sec="a"><div class="r1"><label>Volume geral <span></span></label><input type="range" data-s="vm" min="0" max="1" step="0.05"></div><div class="r1"><label>Efeitos sonoros <span></span></label><input type="range" data-s="ve" min="0" max="1" step="0.05"></div></section><section data-sec="g" hidden><div class="r1"><label>Qualidade gráfica</label><div class="seg" data-c="q"><button data-v="0">Baixa</button><button data-v="2">Média</button><button data-v="3">Alta</button><button data-v="4">Ultra</button></div></div><div class="r1"><label>FPS</label><div class="seg" data-c="fps"><button data-v="30">30</button><button data-v="60">60</button><button data-v="90">90</button></div></div></section><section data-sec="c" hidden><div class="r1"><label>Sensibilidade da câmera <span id="sensV"></span></label><input id="sens" type="range" min="0.4" max="2.5" step="0.05"></div><div class="r1"><label>Sensibilidade da mira <span></span></label><input type="range" data-s="ads" min="0.3" max="2" step="0.05"></div><div class="r1"><label>Inverter eixo vertical</label><div class="seg" data-c="inv"><button data-v="0">Desativado</button><button data-v="1">Ativado</button></div></div><button class="sm" id="editHud">Personalizar botões (HUD)</button></section><section data-sec="u" hidden><div class="r1"><label>Nome de usuário</label><b id="who"></b></div></section><small>✔ Salvo automaticamente neste aparelho</small></main></div></div>
+<div class="over" id="menu"><div class="cf"><nav><h3>Configurações</h3><button data-tab="a" class="on">🔊 Áudio</button><button data-tab="g">🖥 Gráficos</button><button data-tab="c">🎮 Controles</button><button data-tab="u">👤 Conta</button><button id="resume">‹ Voltar</button><button id="quit">Sair da partida</button></nav><main><section data-sec="a"><div class="r1"><label>Volume geral <span></span></label><input type="range" data-s="vm" min="0" max="1" step="0.05"></div><div class="r1"><label>Efeitos sonoros <span></span></label><input type="range" data-s="ve" min="0" max="1" step="0.05"></div></section><section data-sec="g" hidden><div class="r1"><label>Qualidade gráfica</label><div class="seg" data-c="q"><button data-v="0">Baixa</button><button data-v="2">Média</button><button data-v="3">Alta</button><button data-v="4">Ultra</button></div></div><div class="r1"><label>FPS</label><div class="seg" data-c="fps"><button data-v="30">30</button><button data-v="60">60</button><button data-v="90">90</button></div></div></section><section data-sec="c" hidden><div class="r1"><label>Sensibilidade da câmera <span id="sensV"></span></label><input id="sens" type="range" min="0.4" max="2.5" step="0.05"></div><div class="r1"><label>Sensibilidade da mira <span></span></label><input type="range" data-s="ads" min="0.3" max="2" step="0.05"></div><div class="r1"><label>Inverter eixo vertical</label><div class="seg" data-c="inv"><button data-v="0">Desativado</button><button data-v="1">Ativado</button></div></div><div class="r1"><label>Assistência de mira</label><div class="seg" data-c="assist"><button data-v="1">Ligada</button><button data-v="0">Desligada</button></div></div><button class="sm" id="editHud">Personalizar botões (HUD)</button></section><section data-sec="u" hidden><div class="r1"><label>Nome de usuário</label><b id="who"></b></div></section><small>✔ Salvo automaticamente neste aparelho</small></main></div></div>
 <div id="upRank"></div><div id="bar"><b id="selName" style="display:block;touch-action:none;padding:4px">☰ Arraste um controle</b><label>Tamanho</label><input id="hSize" type="range" min="0.6" max="1.8" step="0.05"><label>Opacidade</label><input id="hOp" type="range" min="0.2" max="1" step="0.05"><button id="h2">2º disparo</button><button id="hReset">Restaurar padrão</button><button id="hSave">Salvar HUD</button></div>
 <div class="over" id="rotate"><h2>Vire o celular</h2><p>O jogo foi feito para a tela deitada.</p><button id="goLand">Jogar na horizontal</button></div>
 <style>
@@ -3834,6 +3838,44 @@ NET.ready.then(n=>{ if(!n?.uid)return; pid=n.uid; const e=$('myId'); if(e)e.text
   for (let i=0;i<50;i++) { const m = spr(i%3 ? 0xb38cff : 0xffc86b, .7), x = (Math.random()-.5)*9, z = -Math.random()*4, sp = .05+Math.random()*.12, o = Math.random(); m.scale.setScalar(.03+Math.random()*.04); m.frustumCulled = false;
     m.onBeforeRender = () => { const t = performance.now()/1000; m.position.set(x+Math.sin(t*sp*5+o*9)*.3, ((t*sp+o)%1)*3, z); }; m.position.set(x,o*3,z); }
   document.head.appendChild(document.createElement('style')).textContent = '#side button{background:linear-gradient(90deg,#1a1040ee,#1a104000)!important;border-left:3px solid #8a5cff!important}#side button:first-child{background:linear-gradient(90deg,#ffd21f,#ff9f1f)!important}#lobby>header{background:linear-gradient(#070a22ee,#070a2200)!important}#card #go,#go{animation:jg 1.6s ease-in-out infinite}@keyframes jg{50%{box-shadow:0 0 34px #ffc400;transform:scale(1.03)}}';
+}
+
+// ---------- mira estilo battle royale: retícula vermelha, ajuda leve e "puxar capa" ----------
+{
+if(cfg.assist===undefined)cfg.assist=1;
+Object.values(GUNS).forEach(w=>{if(!w.pellets)w.spread*=.6}); // tiros mais certeiros
+const prev=step;let lastPitch=0;
+step=function(dt,now){
+  const pulled=pitch-lastPitch;
+  prev(dt,now);
+  let best=null,bd=1e9;
+  if(me.alive){
+    const eyePos=camera.getWorldPosition(V());
+    const foes=[...actors,...peers.values()].filter(a=>a.alive&&a.team!==me.team);
+    for(const a of foes){
+      const head=a.mesh.userData.parts.find(m=>m.userData.head);if(!head)continue;
+      const h=head.getWorldPosition(V()),dx=h.x-eyePos.x,dz=h.z-eyePos.z,d=Math.hypot(dx,dz);
+      if(d>35)continue;
+      const dy=Math.atan2(-dx,-dz)-yaw,side=Math.atan2(Math.sin(dy),Math.cos(dy));
+      const up=Math.atan2(h.y-eyePos.y,d),chest=Math.atan2(h.y-.45-eyePos.y,d);
+      // largura do corpo vista daqui
+      const near=Math.abs(side)<Math.max(.035,.45/d)&&pitch>chest-.6/d&&pitch<up+.3/d;
+      const help=Math.abs(side)<.13&&Math.abs(pitch-chest)<.2;
+      const score=Math.abs(side)+Math.abs(pitch-chest);
+      if((near||help)&&score<bd&&canSee(rig.position,a.pos)){bd=score;best={side,up,chest,near}}
+    }
+  }
+  $('cross').classList.toggle('on',!!best&&best.near);
+  if(best&&+cfg.assist&&(firing||aiming)){
+    const k=Math.min(1,dt*(aiming?7:4));
+    yaw+=best.side*k;
+    // arrastar para cima atirando leva a mira até a cabeça, sem passar dela
+    if(firing&&pulled>.012)pitch+=(best.up-pitch)*Math.min(1,dt*16);
+    else pitch+=(best.chest-pitch)*k*.35;
+    rig.rotation.y=yaw;camera.rotation.x=pitch;
+  }
+  lastPitch=pitch;
+};
 }
 </script>
 </body>
