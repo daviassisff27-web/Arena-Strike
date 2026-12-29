@@ -956,7 +956,7 @@ function gunTemplate(kind) {
   if (!gunBase[kind]) {
     const m = PARTS[kind] ? gunModels[kind].clone() : buildGunModel(kind, true), drop = [];
     m.visible = true; m.position.set(0, 0, 0); m.rotation.set(0, 0, 0);
-    m.traverse(o => { if (!o.isMesh) return; o.frustumCulled = true; if (o.material.depthTest === false || o.material === gloveMat || o.material === sleeveMat) drop.push(o); if (o.material === metalMat) o.userData.metal = true; });
+    m.traverse(o => { if (!o.isMesh) return; o.frustumCulled = true; if (o.material.depthTest === false || o.name === 'arms') drop.push(o); if (o.material === metalMat) o.userData.metal = true; });
     drop.forEach(o => o.parent.remove(o));
     gunBase[kind] = m;
   }
@@ -1253,7 +1253,7 @@ const metalMat = new THREE.MeshPhongMaterial({ vertexColors:true, shininess:70, 
 const matteMat = new THREE.MeshPhongMaterial({ vertexColors:true, shininess:9, specular:0x1c1c1c });
 
 function buildGunModel(kind, bare) {
-  const g = new THREE.Group(), metal = kit(), matte = kit();
+  const g = new THREE.Group(), metal = kit(), matte = kit(), arms = kit();
   const HALF = Math.PI/2;
   // side profile [forward, up] extruded to the given width, with beveled edges
   const prof = (k, pts, width, color, hole) => {
@@ -1385,28 +1385,29 @@ function buildGunModel(kind, bare) {
   const glove = 0x202224, pad = 0x0e0f10, sleeve = 0x5a5340, cuff = 0x2e2b22;
   const hand = (x,y,z,mirror) => {
     if (bare) return;
-    matte.ball(.04,glove,[x+.014*mirror,y,z+.012],[.85,1.05,1.2]).box(.012,.045,.06,pad,[x+.043*mirror,y+.004,z+.01]);
-    for (let i=0;i<4;i++) { const fy = y+.028-i*.021; matte.limb([x+.036*mirror,fy,z-.004],[x+.02*mirror,fy-.004,z-.047],.0125,.0115,glove).limb([x+.02*mirror,fy-.004,z-.047],[x-.022*mirror,fy-.008,z-.044],.0115,.0105,glove); }
-    matte.limb([x+.01*mirror,y+.03,z+.035],[x-.03*mirror,y+.038,z-.01],.017,.012,glove);
+    arms.ball(.04,glove,[x+.014*mirror,y,z+.012],[.85,1.05,1.2]).box(.012,.045,.06,pad,[x+.043*mirror,y+.004,z+.01]);
+    for (let i=0;i<4;i++) { const fy = y+.028-i*.021; arms.limb([x+.036*mirror,fy,z-.004],[x+.02*mirror,fy-.004,z-.047],.0125,.0115,glove).limb([x+.02*mirror,fy-.004,z-.047],[x-.022*mirror,fy-.008,z-.044],.0115,.0105,glove); }
+    arms.limb([x+.01*mirror,y+.03,z+.035],[x-.03*mirror,y+.038,z-.01],.017,.012,glove);
   };
   const arm = (from,to) => {
     if (bare) return;
     const mid = from.map((v,i) => v + (to[i]-v)*.22);
     const at = f => mid.map((v,i) => v + (to[i]-v)*f);
-    matte.limb(from,mid,.032,.038,glove).ball(.039,glove,mid).limb(mid,to,.045,.068,sleeve).limb(mid,at(.09),.05,.051,cuff).limb(at(-.03),at(.015),.043,.043,pad).limb(at(.38),at(.43),.06,.062,cuff).ball(.06,sleeve,at(.55));
+    arms.limb(from,mid,.032,.038,glove).ball(.039,glove,mid).limb(mid,to,.045,.068,sleeve).limb(mid,at(.09),.05,.051,cuff).limb(at(-.03),at(.015),.043,.043,pad).limb(at(.38),at(.43),.06,.062,cuff).ball(.06,sleeve,at(.55));
   };
   const gz = kind === 'deagle' ? .11 : kind === 'ump' ? .12 : .165;
   hand(.006,-.125,gz,1); arm([.026,-.15,gz+.05], [.13,-.34,gz+.34]);
   if (kind === 'deagle') { hand(-.008,-.15,gz-.008,-1); arm([-.034,-.175,gz+.04], [-.22,-.36,gz+.3]); }
   else if (kind !== 'doze' && !bare) {
     const fz = kind === 'ump' ? -.265 : -.27;
-    matte.ball(.042,glove,[-.01,-.068,fz],[1.15,.75,1.35]);
-    for (let i=0;i<4;i++) matte.limb([-.02,-.072,fz-.036+i*.024],[.045,-.05,fz-.036+i*.024],.013,.011,glove).limb([.045,-.05,fz-.036+i*.024],[.046,-.012,fz-.036+i*.024],.011,.01,glove);
-    matte.limb([-.035,-.055,fz+.02],[-.046,-.008,fz-.02],.016,.012,glove);
+    arms.ball(.042,glove,[-.01,-.068,fz],[1.15,.75,1.35]);
+    for (let i=0;i<4;i++) arms.limb([-.02,-.072,fz-.036+i*.024],[.045,-.05,fz-.036+i*.024],.013,.011,glove).limb([.045,-.05,fz-.036+i*.024],[.046,-.012,fz-.036+i*.024],.011,.01,glove);
+    arms.limb([-.035,-.055,fz+.02],[-.046,-.008,fz-.02],.016,.012,glove);
     arm([-.038,-.085,fz+.025], [-.29,-.34,.12]);
   }
 
-  g.add(metal.mesh(metalMat), matte.mesh(matteMat));
+  const body = matte.mesh(matteMat); body.userData.metal = true; g.add(metal.mesh(metalMat), body);
+  if (!bare) { const a = arms.mesh(matteMat); a.name = 'arms'; g.add(a); }
   g.userData.sightY = sightY;
   g.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
   return g;
@@ -1443,28 +1444,9 @@ for (const [kind, list] of Object.entries(PARTS)) {
     add(tube ? new THREE.CylinderGeometry(w/2,w/2,d,14) : new THREE.BoxGeometry(w,h,d), partMats[c], 0, y, z, tube ? Math.PI/2 : rx);
     g.children[g.children.length-1].userData.metal = true;
   });
-  add(new THREE.BoxGeometry(.035,.1,.05), partMats[0], 0, -.12, .15, .3); // punho
-  const limb = (mat, a, b, ra, rb) => { // cilindro ligando dois pontos (ra na mão, rb no cotovelo)
-    const A = V(...a), d = V(...b).sub(A), len = d.length();
-    add(new THREE.CylinderGeometry(rb, ra, len, 10), mat, A.x+d.x/2, A.y+d.y/2, A.z+d.z/2);
-    g.children[g.children.length-1].quaternion.setFromUnitVectors(V(0,1,0), d.normalize());
-  };
-  const box = (x,y,z,w,h,d) => add(new THREE.BoxGeometry(w,h,d), gloveMat, x, y, z);
-  // mão direita: palma no punho, dedos pela frente e indicador no gatilho
-  box(.033,-.115,.162,.03,.085,.07);
-  for (let i=0;i<3;i++) limb(gloveMat, [.04,-.095-i*.026,.135], [-.022,-.1-i*.026,.118], .013, .012);
-  limb(gloveMat, [.034,-.078,.14], [.012,-.082,.07], .012, .01);
-  limb(gloveMat, [.028,-.135,.175], [.07,-.17,.235], .036, .038);
-  limb(gloveMat, [.058,-.158,.214], [.082,-.19,.262], .044, .046); limb(gloveMat, [.118,-.238,.344], [.128,-.254,.368], .061, .063);
-  limb(sleeveMat, [.065,-.166,.228], [.2,-.36,.62], .043, .075);
-  // mão esquerda: apoia por baixo do guarda-mão, na frente da arma
-  const fz = clamp(list[0][4] - list[0][2]/2 + .06, -.26, -.07), fy = list[0][3] - list[0][1]/2 - .02;
-  box(-.004,fy,fz,.07,.03,.09);
-  for (let i=0;i<4;i++) limb(gloveMat, [.028,fy,fz-.034+i*.022], [.042,fy+.05,fz-.034+i*.022], .012, .011);
-  limb(gloveMat, [-.035,fy,fz+.02], [-.045,fy+.055,fz-.025], .014, .012);
-  limb(gloveMat, [-.02,fy-.008,fz+.02], [-.07,fy-.05,fz+.09], .034, .037);
-  limb(gloveMat, [-.056,fy-.038,fz+.072], [-.082,fy-.072,fz+.12], .043, .045);
-  limb(sleeveMat, [-.064,fy-.045,fz+.082], [-.3,-.37,.45], .042, .075);
+  add(new THREE.BoxGeometry(.035,.1,.05), partMats[0], 0, -.12, .15, .3); g.children[g.children.length-1].userData.metal = true; // punho
+  const a = gunModels[kind === 'mac10' ? 'deagle' : 'scar'].getObjectByName('arms').clone(); a.position.set(0, -.065, kind === 'mac10' ? .04 : -.015); g.add(a);
+  
   if (kind === 'awm') [-.09,.09].forEach(z => add(new THREE.BoxGeometry(.022,.05,.028), partMats[0], 0, .02, z)); // suportes da luneta
   if (['awm','kar98k','barrett'].includes(kind)) g.userData.sightY = .065;
   else { // mira de ponto vermelho acima da peça mais alta da arma, para nada tampar o alvo
@@ -2965,7 +2947,7 @@ function drawLobby(now) {
   hero.scale.setScalar(1 - swapT*swapT*.35);
   const skinsOpen = $('lobby').classList.contains('skin'), want = skinsOpen && cfg.view !== 'hero' ? cfg.view + (previewSk ?? cfg.sk) : '';
   if (want !== viewKey) { if (gunView) stage.remove(gunView); gunView = null; viewKey = want;
-    if (want) { gunView = new THREE.Group(); const m = ['scar','ump','deagle','doze'].includes(cfg.view) ? buildGunModel(cfg.view, true) : gunModels[cfg.view].clone(); const hands = []; m.traverse(o => { if (o.material === gloveMat || o.material === sleeveMat) hands.push(o); }); hands.forEach(o => o.parent.remove(o)); m.traverse(o => { if (o.material === metalMat) o.userData.metal = true; if (o.userData.metal) paintSkin(o, previewSk ?? +cfg.sk); }); m.visible = true; m.position.set(0,.12,.15); m.rotation.set(0,0,0); m.children.forEach(c => { if (c.material === gloveMat || c.material === sleeveMat) c.visible = false; }); gunView.add(m); gunView.scale.setScalar(2); gunView.position.set(0,1,1.2); stage.add(gunView); } }
+    if (want) { gunView = new THREE.Group(); const m = ['scar','ump','deagle','doze'].includes(cfg.view) ? buildGunModel(cfg.view, true) : gunModels[cfg.view].clone(); const hands = []; m.traverse(o => { if (o.material === gloveMat || o.material === sleeveMat || o.name === 'arms') hands.push(o); }); hands.forEach(o => o.parent.remove(o)); m.traverse(o => { if (o.material === metalMat) o.userData.metal = true; if (o.userData.metal) paintSkin(o, previewSk ?? +cfg.sk); }); m.visible = true; m.position.set(0,.12,.15); m.rotation.set(0,0,0); m.children.forEach(c => { if (c.material === gloveMat || c.material === sleeveMat) c.visible = false; }); gunView.add(m); gunView.scale.setScalar(2); gunView.position.set(0,1,1.2); stage.add(gunView); } }
   if (gunView) gunView.rotation.y = 1.57 + Math.sin(now*.001)*.7;
   hero.visible = !gunView;
   stageCam.aspect = innerWidth/innerHeight;
@@ -3069,7 +3051,7 @@ function domPoints() {   // três pontos livres e alcançáveis do mapa
     if (p) used.push(p); return p;
   }).filter(Boolean);
 }
-function domReset() { dom.wins = [0,0]; dom.grace = 0; dom.score = [0,0]; dom.left = dom.len; dom.last = performance.now(); dom.zones.forEach(z => { z.owner = -1; z.prog = 0; }); }
+function domReset() { dom.endAt = 0; dom.round = 0; dom.wins = [0,0]; dom.grace = 0; dom.score = [0,0]; dom.left = dom.len; dom.last = performance.now(); dom.zones.forEach(z => { z.owner = -1; z.prog = 0; }); }
 function domStop() {
   if (!dom.on) return;
   dom.on = false; dom.solo = false; dom.net = null; dom.len = 600; picks.mode = dom.oldMode; domHud.style.display = 'none';
@@ -3116,11 +3098,17 @@ function elimTick(now) {   // sem reaparecer até a rodada acabar; na sala, o cr
   actors.forEach(a => { if (a.alive) alive[a.team]++; else a.respawnAt = 1e12; });
   if (me.alive) alive[me.team]++; else me.respawnAt = 1e12;
   if (dom.net) peers.forEach(p => { if (p.alive) alive[p.team]++; });
-  if (now > (dom.grace || 0) && (!alive[0] || !alive[1] || !dom.left)) {
-    if (alive[0] !== alive[1]) dom.wins[alive[0] > alive[1] ? 0 : 1]++;
+  const dead = [0,0];
+  actors.forEach(a => { if (!a.alive) dead[a.team]++; });
+  if (!me.alive) dead[me.team]++;
+  if (dom.net) peers.forEach(p => { if (!p.alive) dead[p.team]++; });
+  if (now > (dom.grace || 0) && (dead[0] || dead[1]) && !dom.endAt) dom.endAt = now + 1500;
+  if (now > (dom.grace || 0) && ((dom.endAt && now > dom.endAt) || !dom.left)) {
+    dom.endAt = 0;
+    if (dead[0] !== dead[1]) dom.wins[dead[0] < dead[1] ? 0 : 1]++;
     dom.round = (dom.round || 0) + 1; dom.grace = now + (dom.net ? 4000 : 500);
     if (Math.max(...dom.wins) >= 4) { domEnd(...dom.wins, now); dom.left = 180; }
-    else { dom.left = 180; respawn(); actors.forEach(placeBot); feed('Rodada: Azul ' + dom.wins[0] + ' x ' + dom.wins[1] + ' Vermelho'); }
+    else { dom.left = 180; respawn(); actors.forEach(placeBot); feed('Rodada ' + (dom.round + 1) + ' · Azul ' + dom.wins[0] + ' x ' + dom.wins[1] + ' Vermelho'); }
   }
   dom.score = dom.wins.slice();
   if (dom.net && now - dom.sent > 250) { dom.sent = now; dom.net.emit('dom', { s:dom.wins, l:dom.left, z:[], r:dom.round || 0 }); }
