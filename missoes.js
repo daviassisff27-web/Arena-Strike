@@ -18,12 +18,22 @@ function doDia(u,dia){
   return u.miss;
 }
 const achar=id=>LISTA.find(m=>m[0]===id);
-function jogo(u,r,dia){const x=doDia(u,dia);for(const id of x.ids){const m=achar(id);x.p[id]=Math.min(m[3],(x.p[id]||0)+m[6](r))}}
+// principais: permanentes, em etapas; [campo, ícone, texto, [metas], [ouro], [xp]]
+const PRINCIPAIS=[
+ ['j','🎮','Jogue partidas ranqueadas',[10,50,150,400],[300,800,2000,5000],[500,1500,4000,10000]],
+ ['k','🎯','Elimine adversários',[50,250,1000,3000],[400,1200,3000,8000],[600,2000,5000,12000]],
+ ['v','🏆','Vença partidas',[5,25,100,250],[500,1500,4000,10000],[800,2500,6000,15000]]];
+const total=u=>u.tot||(u.tot={j:u.games||0,k:(u.stats&&u.stats.k)||0,v:u.w||0,pago:{}});
+function principais(u){const t=total(u);return PRINCIPAIS.map(([c,icone,nome,metas,ouro,xp])=>{const e=t.pago[c]||0,i=Math.min(e,metas.length-1);
+  return{id:'p:'+c,icone,nome,etapa:i+1,etapas:metas.length,meta:metas[i],ouro:ouro[i],xp:xp[i],feito:Math.min(metas[i],t[c]),pago:e>=metas.length}})}
+function jogo(u,r,dia){const t=total(u);t.j++;t.k+=r.k|0;if(r.won)t.v++;const x=doDia(u,dia);for(const id of x.ids){const m=achar(id);x.p[id]=Math.min(m[3],(x.p[id]||0)+m[6](r))}}
 function ver(u,dia){const x=doDia(u,dia),xp=u.xp||0;
-  return{xp,nivel:1+Math.floor(xp/500),ouro:u.gold||0,fim:Date.parse(dia)+27*36e5,
+  return{principais:principais(u),xp,nivel:1+Math.floor(xp/500),ouro:u.gold||0,fim:Date.parse(dia)+27*36e5,
     lista:x.ids.map(id=>{const [,icone,nome,meta,ouro,pts]=achar(id);return{id,icone,nome,meta,ouro,xp:pts,feito:x.p[id]||0,pago:!!x.pago[id]}})}}
 // marca como pago antes de creditar: o mesmo resgate não vale duas vezes
-function resgatar(u,id,dia,coin){const x=doDia(u,dia),m=achar(id);
+function resgatar(u,id,dia,coin){
+  if(id.startsWith('p:')){const c=id.slice(2),m=principais(u).find(x=>x.id===id);if(!m||m.pago||m.feito<m.meta)return false;
+    total(u).pago[c]=m.etapa;u.xp=(u.xp||0)+m.xp;coin(u,m.ouro,'missão principal: '+m.nome);return true}const x=doDia(u,dia),m=achar(id);
   if(!m||!x.ids.includes(id)||x.pago[id]||(x.p[id]||0)<m[3])return false;
   x.pago[id]=1;u.xp=(u.xp||0)+m[5];coin(u,m[4],'missão: '+m[2]);return true}
 globalThis.MISSOES={jogo,ver,resgatar};

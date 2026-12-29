@@ -3168,7 +3168,7 @@ async function checkElite() {
   rk();
 }
 $('rankBtn').addEventListener('click', async () => { await checkElite(); showRank(); });
-roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v32' : 'Online indisponível neste acesso. Use o treino com bots.');
+roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v33' : 'Online indisponível neste acesso. Use o treino com bots.');
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
   clearNades(); fxReset(); walked.clear();
@@ -3964,7 +3964,7 @@ function step(dt, now) {
   drawMini(now);
   updateTracers(dt);
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v32' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v33' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function applyPerf() {
   if (world?.userData.dust) world.userData.dust.visible = perf < 2;
@@ -4023,6 +4023,73 @@ function openCol() {
     });
   });
 }
+// ---------- missões e top global ----------
+document.head.appendChild(document.createElement('style')).textContent = `.tela{position:fixed;inset:0;z-index:60;overflow:auto;touch-action:pan-y;color:#fff;font:700 13px system-ui;padding:10px 14px;background:radial-gradient(900px 300px at 50% -40px,#6a3dff66,transparent),radial-gradient(500px 400px at 100% 100%,#00d5ff33,transparent),linear-gradient(#0d0b2e,#050a1c)}
+.tela::before{content:'';position:fixed;inset:0;pointer-events:none;background-image:radial-gradient(#7fe4ff66 1px,transparent 2px),radial-gradient(#ffd21f44 1px,transparent 2px);background-size:130px 110px,190px 170px;animation:po 14s linear infinite}@keyframes po{to{background-position:0 -550px,0 -510px}}
+.tela>*{position:relative;max-width:720px;margin:6px auto}.tela h2{text-align:center;font:italic 900 26px system-ui;text-shadow:0 0 16px #7a6bff}
+.tela button{color:#fff;background:#1a1f55;border:1px solid #6a7bff;border-radius:8px;padding:9px 16px;font-weight:800}.tela button.ok{background:#ffd21f;color:#111}.tela button:disabled{opacity:.45}
+.lin{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:#ffffff12;border:1px solid #7a8cff55;animation:ent .35s ease-out}@keyframes ent{from{opacity:0;transform:translateY(10px)}}
+.lin .m{flex:1;min-width:0}.bar{height:7px;background:#0008;border-radius:4px;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:linear-gradient(90deg,#00d5ff,#a46bff)}
+.p1{border:2px solid #ffd21f;background:linear-gradient(90deg,#ffd21f55,#ffffff10);box-shadow:0 0 22px #ffd21f77;padding:16px 12px}.p2{border:2px solid #dbe4f0;background:linear-gradient(90deg,#dbe4f033,#ffffff10);padding:13px 12px}.p3{border:2px solid #e08a4a;background:linear-gradient(90deg,#e08a4a33,#ffffff10);padding:11px 12px}
+.eu{outline:2px solid #00d5ff}.av{width:38px;line-height:38px;border-radius:50%;text-align:center;font-size:17px}`;
+function tela(titulo) {
+  const el = document.body.appendChild(document.createElement('div')); el.className = 'tela';
+  const add = (tag, txt, to=el, cls) => { const e = document.createElement(tag); e.textContent = txt; if (cls) e.className = cls; to.appendChild(e); return e; };
+  add('button','‹ Voltar',add('div','')).onclick = () => el.remove(); add('h2', titulo);
+  const corpo = add('div','');
+  return { el, add, corpo };
+}
+const auth = () => ({ Authorization:'Bearer ' + localStorage.getItem('arena_token') });
+function openMis() {
+  const { el, add, corpo } = tela('MISSÕES'); let aba = 'd', dados = null, aviso = 'Carregando...';
+  const pedir = async body => { try { const r = await fetch('/api/missions', { method:body ? 'POST' : 'GET', headers:auth(), body:body && JSON.stringify(body), cache:'no-store' }); const j = await r.json(); if (!r.ok) throw Error(j.error); dados = j; aviso = ''; } catch (e) { aviso = e.message || 'Sem conexão.'; } if (el.isConnected) draw(); };
+  function draw() {
+    corpo.textContent = '';
+    const tabs = add('div','',corpo,'lin');
+    [['d','MISSÕES DIÁRIAS'],['p','MISSÕES PRINCIPAIS']].forEach(([k,n]) => add('button',n,tabs,k === aba ? 'ok' : '').onclick = () => { aba = k; draw(); });
+    if (aviso) add('p',aviso,corpo); if (!dados) return;
+    add('div','Nível ' + dados.nivel + ' · ' + dados.xp + ' XP · 🪙 ' + dados.ouro, corpo);
+    if (aba === 'd') add('div','',corpo).dataset.fim = dados.fim;
+    (aba === 'd' ? dados.lista : dados.principais).forEach(m => {
+      const l = add('div','',corpo,'lin'); add('div',m.icone,l).style.fontSize = '24px';
+      const t = add('div','',l,'m'); add('div', m.nome + (m.etapas ? ' · etapa ' + m.etapa + '/' + m.etapas : ''), t);
+      add('i','',add('div','',t,'bar')).style.width = Math.min(100, 100*m.feito/m.meta) + '%';
+      add('small', m.feito + ' / ' + m.meta + ' · 🪙 ' + m.ouro + ' · ' + m.xp + ' XP', t);
+      const b = add('button', m.pago ? '✔ Feito' : 'RESGATAR', l, m.feito >= m.meta && !m.pago ? 'ok' : ''); b.disabled = m.pago || m.feito < m.meta;
+      b.onclick = () => { b.disabled = true; pedir({ id:m.id }); };
+    });
+    relogio();
+  }
+  const relogio = () => { const e = corpo.querySelector('[data-fim]'); if (!e) return; const s = Math.max(0, (e.dataset.fim - Date.now())/1000 | 0); e.textContent = '⏳ Novas missões em ' + (s/3600|0) + 'h ' + (s/60%60|0) + 'min ' + (s%60) + 's'; if (!s) pedir(); };
+  const id = setInterval(() => el.isConnected ? relogio() : clearInterval(id), 1000);
+  draw(); pedir();
+}
+function openTop() {
+  const { el, add, corpo } = tela('🏆 TOP GLOBAL'), lista = add('div','',corpo), feedBox = add('div','',corpo), linhas = new Map();
+  let antes = null; const eventos = [];
+  async function puxar() {
+    let all; try { const r = await fetch('/api/top', { headers:auth(), cache:'no-store' }); if (!r.ok) throw 0; all = (await r.json()).slice(0,100); } catch (e) { if (!antes) lista.textContent = 'Não consegui carregar o ranking.'; return; }
+    if (!antes) lista.textContent = '';
+    const topo = new Map([...linhas].map(([k,l]) => [k, l.getBoundingClientRect().top]));
+    all.forEach((u,i) => {
+      const pos = i+1, chave = u.id || u.n, v = antes?.get(chave);
+      if (v && u.pts !== v.pts) eventos.unshift((u.pts > v.pts ? '▲ ' : '▼ ') + u.n + ' ' + (u.pts > v.pts ? '+' : '') + (u.pts - v.pts) + ' pontos' + (pos < v.pos ? ' · subiu para #' + pos : ''));
+      let l = linhas.get(chave); if (!l) { l = document.createElement('div'); linhas.set(chave,l); }
+      l.className = 'lin' + (pos < 4 ? ' p' + pos : '') + (u.me ? ' eu' : ''); l.textContent = '';
+      add('div', ['🥇','🥈','🥉'][i] || '#' + pos, l).style.cssText = 'width:38px;text-align:center;font-size:' + (pos < 4 ? 28 : 14) + 'px';
+      add('div', u.n.replace(/[^A-Za-z0-9_]/g,'').slice(0,1).toUpperCase(), l, 'av').style.background = 'hsl(' + (Number(u.id)%360 || pos*47) + ' 60% 40%)';
+      const t = add('div','',l,'m'); add('div',u.n,t); add('small', (u.w||0) + ' vitórias · ' + (u.l||0) + ' derrotas', t);
+      add('div', u.pts + ' pts', l).style.cssText = 'font-size:' + (pos === 1 ? 20 : 15) + 'px;color:#ffd21f';
+      lista.appendChild(l);
+    });
+    linhas.forEach((l,k) => { if (!all.some(u => (u.id || u.n) === k)) { l.remove(); linhas.delete(k); } else if (topo.has(k)) { const d = topo.get(k) - l.getBoundingClientRect().top; if (d) l.animate([{ transform:'translateY(' + d + 'px)' },{ transform:'none' }], { duration:600, easing:'ease-out' }); } });
+    antes = new Map(all.map((u,i) => [u.id || u.n, { pts:u.pts, pos:i+1 }]));
+    feedBox.textContent = ''; add('h3','Pontuação ao vivo',feedBox);
+    if (!eventos.length) add('div','Aguardando partidas terminarem...',feedBox);
+    eventos.slice(0,8).forEach(e => add('div',e,feedBox,'lin'));
+  }
+  puxar(); const id = setInterval(() => el.isConnected ? puxar() : clearInterval(id), 4000);
+}
 // ---------- visual novo do lobby ----------
 {
 const el=(h)=>{const t=document.createElement('template');t.innerHTML=h;return t.content.firstChild};
@@ -4034,7 +4101,7 @@ const box=play.firstChild, back=box.firstChild;
 box.prepend(lb.querySelector('.right'),lb.querySelector('.left'));back.onclick=()=>play.style.display='none';
 const side=el('<nav id="side"></nav>');
 const inventory=t=>{document.querySelector('[data-p=pSkins]').click();if(t)document.querySelector('[data-t='+t+']').click()};
-[['👤 PERSONAGENS',()=>inventory()],['🔫 ARMAS',()=>inventory('tabSk')],['🎒 COLEÇÃO',()=>openCol()],['📦 CAIXAS',()=>$('boxBtn').click()],['📊 RANKING',()=>$('rankBtn').click()]]
+[['👤 PERSONAGENS',()=>inventory()],['🔫 ARMAS',()=>inventory('tabSk')],['📋 MISSÕES',()=>openMis()],['📦 CAIXAS',()=>$('boxBtn').click()],['📊 RANKING',()=>openTop()]]
 .forEach(([n,f])=>{const b=el('<button>'+n+'</button>');b.onclick=f;side.appendChild(b)});
 const card=el('<div id="card"><b>PARTIDA RANQUEADA</b><div id="cr"></div><small style="clear:both">Mapa aleatório</small><canvas></canvas><button id="go">JOGAR ▶</button></div>');
 lb.append(side,card,play);
