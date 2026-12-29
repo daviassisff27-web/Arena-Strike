@@ -1644,7 +1644,7 @@ function makeBots() {
   [0,1].forEach(team => {
     const size = matched?.mix ? matched.n - matched.mix.filter(p => (p[1] ? 1 : 0) === team).length : training() ? (team === me.team ? 0 : 4) : +picks.mode - (team === me.team ? 1 : 0);
     for (let i=0; i < size; i++) {
-      const n = team*8 + (i+shift)%8, gun = ['scar','ump','scar','awm','ump','doze','scar','ump'][n%8], mesh = makeAvatar(team, [0,1,2,0,3,1,0,2][n%8], gun), name = names[n], tag = makeTag(name, team);
+      const n = team*8 + (i+shift)%8, gun = ['ak47','mp5','m4a1','awm','p90','doze','famas','thompson'][n%8], mesh = makeAvatar(team, [0,1,2,0,3,1,0,2][n%8], gun), name = names[n], tag = makeTag(name, team);
       mesh.add(tag); scene.add(mesh);
       const b = { name, team, mesh, tag, pos:V(), hp:100, alive:true, gun, shots:0, reloadUntil:0, respawnAt:0, safeUntil:0, path:[], think:0, next:0, seen:0, side:Math.random()<.5?1:-1, skill:.75+Math.random()*.5, ammo:GUNS[gun].mag, strafeT:0, jy:0, vy:0, clue:null, hurtAt:-1e9, crouch:false };
       mesh.userData.parts.forEach(m => m.userData.bot = b);
@@ -1950,6 +1950,7 @@ function espPass() {
     renderer.clearDepth();
     for (const o of list) {
       if (!o.mesh.visible) continue;
+      if (PW.range && o.mesh.position.distanceTo(rig.position) > PW.range) continue;
       const parent = o.mesh.parent, hidden = []; if (!parent) continue;
       o.mesh.traverse(c => { if (c.isSprite && c.visible) { c.visible = false; hidden.push(c); } });
       espScene.overrideMaterial = espMats[o.team === me.team ? 0 : 1];
@@ -2455,7 +2456,7 @@ $('quit').addEventListener('click', () => {
 });
 
 // ---------- lobby ----------
-const ARSENAL = ['scar','ump','awm','doze','deagle'];
+const ARSENAL = ['scar','ump','awm','doze','deagle', ...Object.keys(GUNS).filter(k => !['scar','ump','awm','doze','deagle'].includes(k))];
 var CFG = {shop:{},guns:{},maps:{},modes:{}}, BASE;
 function applyCfg() {
   BASE ||= { guns: structuredClone(GUNS), arsenal: [...ARSENAL] };
@@ -2476,9 +2477,9 @@ $('chGun').addEventListener('click', e => { const b = e.target.closest('button')
 const gunSeg = document.querySelector('.seg[data-k=gun]');
 gunSeg.classList.add('wrap');
 const viewSeg = document.querySelector('.seg[data-c=view]');
-['awm'].forEach(k => { const v = document.createElement('button'); v.dataset.v = k; v.textContent = GUNS[k].name; viewSeg.appendChild(v); });
-['awm'].forEach(k => { const c = document.createElement('button'); c.dataset.g = k; c.textContent = GUNS[k].name; $('chGun').appendChild(c); });
-['awm'].forEach(k => { const b = document.createElement('button'); b.dataset.v = k; b.textContent = `${GUNS[k].name} (${GUNS[k].damage})`; gunSeg.appendChild(b); });
+ARSENAL.filter(k => !['scar','ump','deagle','doze'].includes(k)).forEach(k => { const v = document.createElement('button'); v.dataset.v = k; v.textContent = GUNS[k].name; viewSeg.appendChild(v); });
+ARSENAL.filter(k => !['scar','ump','deagle','doze'].includes(k)).forEach(k => { const c = document.createElement('button'); c.dataset.g = k; c.textContent = GUNS[k].name; $('chGun').appendChild(c); });
+ARSENAL.filter(k => !['scar','ump','deagle','doze'].includes(k)).forEach(k => { const b = document.createElement('button'); b.dataset.v = k; b.textContent = `${GUNS[k].name} (${GUNS[k].damage})`; gunSeg.appendChild(b); });
 document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   [...seg.children].forEach(x => x.classList.toggle('sel', x === b));
@@ -3798,12 +3799,23 @@ zap.style.cssText='position:fixed;top:140px;left:calc(env(safe-area-inset-left,0
 menu.style.cssText='position:fixed;top:140px;left:calc(env(safe-area-inset-left,0px) + 66px);z-index:80;width:min(312px,calc(50vw - 70px));max-height:max(98px,calc(100vh - 270px));box-sizing:border-box;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));align-content:start;overflow:auto;touch-action:pan-y;background:#090909ee;border:1px solid #d4af37;border-radius:10px;padding:6px;display:none;gap:4px';
 document.body.append(zap,menu);
 function powers(){menu.textContent='';const item=(t,f,on)=>{const b=btn(t,f,menu);b.style.cssText='min-height:42px;font-size:10px;padding:2px;margin:0;overflow:hidden;border:1px solid #806a20;border-radius:6px;background:'+(on?'#d4af37;color:#000':'#161616;color:#f3e9c8')};
- [['inv','👻 Invisível'],['speed','⚡ Veloz'],['jump','🦘 Superpulo'],['god','🛡 Invencível'],['regen','❤ Regen.'],['vision','👁 Visão'],['ammo','∞ Munição'],['reload','↻ Recarga'],['esp','◎ ESP'],['fly','🕊 Voar'],['aim','🎯 Aimbot']].filter(([k])=>k!=='aim'||(!ranked&&!matched)).forEach(([k,t])=>item(t,()=>{if((ranked||matched)&&!PW[k])feed('Partida com habilidades não vale pontos');NET.api?.power(k,!PW[k])},PW[k]));
- if(PW.aim&&!ranked&&!matched)item('🎯 Força '+Math.round(aimPow*100)+'%',()=>{aimPow=aimPow>=1?.25:aimPow+.25;try{localStorage.setItem('arena_aim',aimPow)}catch(e){}powers()});
- peers.forEach((p,id)=>{item('➜ Ir até '+p.name,()=>{rig.position.x=p.pos.x;rig.position.z=p.pos.z});item('⇦ Trazer '+p.name,()=>NET.api?.bring(id))})}
+ const can=srv.powers||[];
+ [['inv','👻 Invisível'],['speed','⚡ Veloz'],['jump','🦘 Superpulo'],['god','🛡 Invencível'],['regen','❤ Regen.'],['vision','👁 Visão'],['ammo','∞ Munição'],['reload','↻ Recarga'],['esp','◎ ESP'],['fly','🕊 Voar'],['aim','🎯 Aimbot'],['spec','🎥 Espectador']].filter(([k])=>can.includes(k)).forEach(([k,t])=>item(t,()=>{if((ranked||matched)&&!PW[k])feed('Partida com habilidades não vale pontos');NET.api?.power(k,!PW[k])},PW[k]));
+ if(PW.aim&&can.includes('aim'))item('🎯 Força '+Math.round(aimPow*100)+'%',()=>{aimPow=aimPow>=1?.25:aimPow+.25;try{localStorage.setItem('arena_aim',aimPow)}catch(e){}powers()});
+ if(PW.spec)item('👁 Ver próximo',()=>{specI++});
+ if(can.includes('tp'))peers.forEach((p,id)=>{item('➜ Ir até '+p.name,()=>{NET.api?.power('tp',true);rig.position.x=p.pos.x;rig.position.z=p.pos.z});if(srv.role==='owner')item('⇦ Trazer '+p.name,()=>NET.api?.bring(id))});
+ if(can.includes('tp'))actors.forEach(a=>item('➜ Ir até '+a.name,()=>{NET.api?.power('tp',true);rig.position.x=a.pos.x;rig.position.z=a.pos.z}))}
+// espectador: não atira e acompanha um jogador por vez
+let specI=0,specBack=null;const specStep=step;
+step=function(dt,now){
+ if(PW.spec)firing=false;
+ specStep(dt,now);
+ if(PW.spec){specBack||=rig.position.clone();const l=[...peers.values(),...actors].filter(a=>a.alive);const t=l[specI%(l.length||1)];if(t)rig.position.set(t.pos.x+Math.sin(yaw)*2,2.8,t.pos.z+Math.cos(yaw)*2)}
+ else if(specBack){rig.position.copy(specBack);specBack=null}
+};
 zap.onclick=()=>{const open=menu.style.display==='none';menu.style.display=open?'grid':'none';if(open)powers()};
 NET.ready.then(n=>{if(!n)return;NET.api=n;n.onPower=p=>{PW=p;powers()};n.onTp=(x,z)=>{if(inGame){rig.position.x=x;rig.position.z=z}}});
-setInterval(()=>{const show=inGame&&srv.role==='owner';zap.style.display=show?'block':'none';if(!show)menu.style.display='none'},500);
+setInterval(()=>{const show=inGame&&!!srv.powers?.length;zap.style.display=show?'block':'none';if(!show)menu.style.display='none'},500);
 boss.onclick=()=>{adm.className='on';render();call()};
 setInterval(()=>{if(adm.className&&(tab==='Início'||tab==='Salas'))call()},5000);
 const acc=document.createElement('div');$('tabCh').appendChild(acc);let look='';
