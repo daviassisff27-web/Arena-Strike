@@ -4088,7 +4088,7 @@ function openTop() {
     if (!eventos.length) add('div','Aguardando partidas terminarem...',feedBox);
     eventos.slice(0,8).forEach(e => add('div',e,feedBox,'lin'));
   }
-  puxar(); const id = setInterval(() => el.isConnected ? puxar() : clearInterval(id), 4000);
+  puxar(); const id = setInterval(() => el.isConnected ? puxar() : clearInterval(id), 30000);
 }
 // ---------- visual novo do lobby ----------
 {
