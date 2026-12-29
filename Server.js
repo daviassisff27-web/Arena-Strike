@@ -275,15 +275,15 @@ function clientMods(){
   const walk=step;
   step=function(dt,now){
     walk(dt,now);
-    const on=typeof PW!=='undefined'&&!!PW.fly&&!ranked&&!matched&&me.alive;
+    const on=typeof PW!=='undefined'&&!!PW.fly&&inGame&&!matched?.over&&me.alive;
     bar.style.display=on?'flex':'none';
     if(!me.alive){h=up=0;return}
-    if(on){if(!h)h=Math.max(jumpY,.3);h=clamp(h+up*5*dt,.05,8);
+    if(on){if(!h)h=Math.max(jumpY,.3);h=clamp(h+up*5*dt,Math.max(.05,floorAt(rig.position.x,rig.position.z,h)),8);
       const f=V(-Math.sin(yaw),0,-Math.cos(yaw)),r=V(Math.cos(yaw),0,-Math.sin(yaw)),d=V().addScaledVector(f,-move.y).addScaledVector(r,move.x);
       if(d.lengthSq()>1)d.normalize();
       // passos curtos para não atravessar parede
-      const extra=Math.max(0,SPEEDS[fast]-4.6)*dt;for(let i=0;i<3;i++){rig.position.addScaledVector(d,extra/3);collide(rig.position,.36)}}
-    else if(h){up=0;h=Math.max(0,h-3*dt)}
+      const extra=Math.max(0,SPEEDS[fast]-4.6)*dt;for(let i=0;i<3;i++){rig.position.addScaledVector(d,extra/3);collide(rig.position,.36,h)}}
+    else if(h){up=0;const f=floorAt(rig.position.x,rig.position.z,h);h=Math.max(f,h-3*dt);if(h<=f){h=0;jumpY=f;rig.position.y=eye+f;return}}
     else return;
     jumpV=0;jumpY=h;rig.position.y=eye+h;
   };
@@ -292,15 +292,6 @@ function clientMods(){
     if(!was)return;if(typeof PW!=='undefined')delete PW.fly;window.flyOff?.();jumpY=jumpV=0;rig.position.y=eye};
   let was=false;setInterval(()=>{if(!inGame||!was)off();was=inGame},150);
   if(typeof endMatch==='function'){const end=endMatch;endMatch=function(...a){off();return end(...a)}}
-  // rodízio: todos os mapas saem uma vez antes de repetir, nunca dois iguais seguidos
-  let banned=[],R={};try{R=JSON.parse(localStorage.getItem('arena_bag'))||{}}catch(e){}
-  const all=()=>HALF_MAPS.map((_,i)=>i).filter(i=>!banned.includes(i));
-  const choose=()=>{R.left=(R.left||[]).filter(i=>all().includes(i));if(!R.left.length)R.left=all();
-    const c=R.left.filter(i=>i!==R.last),p=c.length?c:R.left;R.next=p[Math.random()*p.length|0];try{localStorage.setItem('arena_bag',JSON.stringify(R))}catch(e){}};
-  window.nextMap=()=>{if(!all().includes(R.next))choose();return R.next};
-  window.usedMap=i=>{R.left=(R.left?.length?R.left:all()).filter(x=>x!==i);R.last=i;choose()};
-  MM_MAPS[2]=HALF_MAPS.map((_,i)=>i);MM_MAPS[4]=MM_MAPS[2].slice();
-  fetch('/api/config').then(r=>r.json()).then(j=>{banned=Object.keys(j.maps||{}).filter(k=>j.maps[k].off).map(Number);choose()}).catch(()=>{});
   // equipamento salvo na conta
   const token=localStorage.getItem('arena_token');if(!token)return;
   const api=body=>fetch('/api/equip',{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token},body}).then(r=>{if(!r.ok)throw 0;return r.json()});
@@ -310,18 +301,13 @@ function clientMods(){
     setInterval(()=>{const v=now();if(v!==last)api(v).then(()=>last=v).catch(()=>{})},3000)}).catch(()=>{});
 }
 const PATCH=[
-  [`map:maps[Math.random()*maps.length|0], go:false`,`map:nextMap(), go:false`],
-  [`picks.map = String(maps[Math.random()*maps.length|0]); ranked = true`,`picks.map = String(nextMap()); ranked = true`],
-  [`r.presence({ qk:1, at:t.at, mp:+picks.map })`,`r.presence({ qk:1, at:t.at, mp:nextMap() })`],
-  [`mine = { at:t.at, mp:+picks.map, me:true }`,`mine = { at:t.at, mp:nextMap(), me:true }`],
-  [`sharp = 1; slow = 0; loadMap(+picks.map);`,`sharp = 1; slow = 0; if(training() && !online) picks.map = String(nextMap()); usedMap(+picks.map); loadMap(+picks.map);`],
   // lobby: sai o JOGAR da esquerda; o amarelo abre todos os modos
   [`['▶ JOGAR',()=>showModes('main')],`,``],
   [`card.querySelector('#go').onclick=()=>$('rankBtn').click();`,`card.querySelector('#go').onclick=()=>showModes('main');`],
   // aimbot: poder do dono, desligado na ranqueada
   [`['esp','◎ ESP']];`,`['esp','◎ ESP'],['aim','🎯 Aimbot'],['fly','🕊 Voar']];`],
   [`const origin = camera.getWorldPosition(V()), dir = camera.getWorldDirection(V());`,
-   `const origin = camera.getWorldPosition(V()), dir = camera.getWorldDirection(V()), bot = PW.aim && !ranked && !matched;
+   `const origin = camera.getWorldPosition(V()), dir = camera.getWorldDirection(V()), bot = PW.aim;
   if (bot) { let near = 45; [...actors, ...[...peers].filter(([id]) => !PWP.get(id)?.inv).map(x => x[1])].forEach(o => {
     if (!o.alive || o.team === me.team || !canSee(rig.position, o.pos)) return;
     const to = V(o.pos.x, o.cr ? 1.05 : 1.55, o.pos.z).sub(origin), d = to.length(); if (d < near) { near = d; dir.copy(to).normalize(); } }); }`],
@@ -347,7 +333,7 @@ const PATCH=[
   [`m.position.set(x*.0415,.01,.005); g.add(m);`,`m.position.set(x*.0415,.01,.005); m.userData.metal = true; g.add(m);`],
   [`partMats[0], 0, -.12, .15, .3);`,`partMats[0], 0, -.12, .15, .3); g.children[g.children.length-1].userData.metal = true;`],
   [`u.pump = w.pump;`,`u.pump = w.pump; if (w.pump) paintSkin(w.pump, sk);`],
-  [`Servidor disponível ✔ · v13`,`Servidor disponível ✔ · v15`]
+  [`Servidor disponível ✔ · v13`,`Servidor disponível ✔ · v21`]
 ];
 // ---- correções dos mapas (se um trecho já estiver corrigido no index.html, o ajuste é só ignorado) ----
 PATCH.push(
@@ -478,13 +464,12 @@ function handle(c,m){
     const old=clients.get(n);if(old&&old!==c)old.sock.destroy();c.name=n;clients.set(n,c);return send(c,{t:'hello',uid:ensureUid(n),id:c.id,name:n,pts:user(n).pts,ice:ICE})}
   if(!c.name)return;
   if(['leave','result','botresult'].includes(m.t)&&c.pw?.fly){delete c.pw.fly;send(c,{t:'pw',pw:c.pw})}
-  if(m.t==='botstart'){if(Object.keys(c.pw||{}).length){c.pw={};send(c,{t:'pw',pw:c.pw})}c.bot={at:Date.now()};return} // ranqueada começa sem poderes
+  if(m.t==='botstart'){const com=Object.keys(c.pw||{}).length;c.bot=com?null:{at:Date.now()};if(com)send(c,{t:'ann',text:'Habilidades do dono ligadas: esta partida não vale pontos'});return}
   if(m.t==='power'){if(roleOf(c.name)!=='owner'||!POW.includes(m.k))return;
-    if(m.on&&[...c.rooms.keys()].some(k=>rooms.get(k)?.match&&!rooms.get(k).match.done))return;
-    c.pw||={};if(m.on){c.pw[m.k]=1;c.bot=null}else delete c.pw[m.k];return send(c,{t:'pw',pw:c.pw})}
+    c.pw||={};if(m.on){c.pw[m.k]=1;c.bot=null;c.rooms.forEach((_,k)=>{const M=rooms.get(k)?.match;if(M&&!M.done)M.tainted=true})}else delete c.pw[m.k];return send(c,{t:'pw',pw:c.pw})}
   if(m.t==='bring'){if(!rolePerms(roleOf(c.name)).includes('tp'))return;
     for(const k of c.rooms.keys()){const x=[...rooms.get(k).members].find(y=>y.id===m.peer),p=c.rooms.get(k);
-      if(x&&p&&!rooms.get(k).match&&(RANK[roleOf(x.name)]||0)<RANK[roleOf(c.name)]){send(x,{t:'tp',x:+p.x,z:+p.z});const B=bossRec();if(B){B.log=[new Date().toISOString().slice(0,16)+' '+c.name+': tp '+x.name,...(B.log||[])].slice(0,200);save()}}}return}
+      const M=rooms.get(k).match;if(x&&p&&(!M||roleOf(c.name)==='owner')&&(RANK[roleOf(x.name)]||0)<RANK[roleOf(c.name)]){if(M)M.tainted=true;send(x,{t:'tp',x:+p.x,z:+p.z});const B=bossRec();if(B){B.log=[new Date().toISOString().slice(0,16)+' '+c.name+': tp '+x.name,...(B.log||[])].slice(0,200);save()}}}return}
   if(m.t==='botresult')return settleBot(c,m);
   const r=String(m.r||'').slice(0,60);
   if(m.t==='join'){if(c.rooms.size>7)return;let room=rooms.get(r);if(!room)rooms.set(r,room={members:new Set()});
@@ -496,10 +481,11 @@ function handle(c,m){
   if(m.t==='emit'&&!(muted(c.name)&&['chat','voice'].includes(m.topic))&&!(m.topic==='hit'&&[...room.members].some(x=>x.id===m.d?.target&&(x.pw?.god||x.pw?.inv))))cast(r,{t:'msg',r,topic:String(m.topic),data:m.d,peer:c.id});
   if(m.t==='start'&&!room.match&&(m.n===2||m.n===4)&&room.members.size===m.n*2){
     const roster=new Map([...room.members].map(x=>[x.name,x.rooms.get(r)?.tm===1?1:0]));
-    if(roster.size===m.n*2&&[...roster.values()].filter(Boolean).length===m.n){room.match={n:m.n,roster,at:Date.now(),reports:new Map()};room.members.forEach(x=>{x.pw={};send(x,{t:'pw',pw:{}})})}}
+    if(roster.size===m.n*2&&[...roster.values()].filter(Boolean).length===m.n){room.match={n:m.n,roster,at:Date.now(),reports:new Map()};room.members.forEach(x=>{if(roleOf(x.name)!=='owner'){x.pw={};send(x,{t:'pw',pw:{}})}else if(Object.keys(x.pw||{}).length)room.match.tainted=true})}}
   const M=room.match;
   if(m.t==='result'&&M&&!M.done&&M.roster.has(c.name)&&Date.now()-M.at>=Number(E.MIN_MATCH_MS??8000)){
     const a=m.a|0,b=m.b|0;if(a===b)return;
+    if(M.tainted){M.done=true;room.members.forEach(x=>send(x,{t:'ann',text:'Partida com habilidades do dono: os pontos não mudam'}));return}
     M.reports.set(c.name,{score:a+':'+b,k:Math.max(0,m.k|0),d:Math.max(0,m.d|0)});
     const same=[...M.reports.values()].filter(x=>x.score===a+':'+b).length;
     if(same>M.n){M.done=true;M.score=a+':'+b;setTimeout(()=>settle(M),1500)}}

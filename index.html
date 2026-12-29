@@ -381,10 +381,25 @@ const wx = c => (c - (W-1)/2) * S, wz = r => (r - (H-1)/2) * S;
 const cellC = x => Math.round(x/S + (W-1)/2), cellR = z => Math.round(z/S + (H-1)/2);
 const tile = (c,r) => (r<0||r>=H||c<0||c>=W) ? '#' : MAP[r][c];
 const solid = (c,r) => tile(c,r) === '#' || tile(c,r) === 'C';
-function collide(pos, rad) {
+// cada construção tem altura: quem está acima (voando ou com super pulo) passa por cima e pisa no telhado
+let tops = []; // preenchido ao montar o mapa
+const COVER_H = { car:1.3, sand:1.2, stall:2.26, barrel:1.26 };
+const onEdge = (c,r) => c <= 0 || r <= 0 || c >= W-1 || r >= H-1; // o muro de fora nunca é atravessado
+const coverH = () => THEMES[mapId] ? COVER_H[THEMES[mapId].cover] : 1.25;
+const houseAt = (c,r) => tops.find(b => c >= b.c0 && c <= b.c1 && r >= b.r0 && r <= b.r1);
+const eaveOf = (c,r) => onEdge(c,r) ? Infinity : tile(c,r) === 'C' ? coverH() : houseAt(c,r)?.eave ?? 2.97;
+// altura do chão sob os pés (0 = rua); só vale para quem já está acima da beirada
+function floorAt(x, z, y) {
+  const c = cellC(x), r = cellR(z);
+  if (!solid(c,r) || onEdge(c,r) || y < eaveOf(c,r) - .15) return 0;
+  if (tile(c,r) === 'C') return Math.abs(x-wx(c)) > .8 || Math.abs(z-wz(r)) > .8 ? 0 : coverH();
+  const b = houseAt(c,r);
+  return b ? b.top(z - b.z) : 2.97;
+}
+function collide(pos, rad, y=0) {
   const c0 = cellC(pos.x), r0 = cellR(pos.z);
   for (let r=r0-1;r<=r0+1;r++) for (let c=c0-1;c<=c0+1;c++) {
-    if (!solid(c,r)) continue;
+    if (!solid(c,r) || y >= eaveOf(c,r) - .15) continue;
     const hw = tile(c,r) === 'C' ? 0.8 : S/2;
     const dx = pos.x - wx(c), dz = pos.z - wz(r);
     const nx = dx - clamp(dx,-hw,hw), nz = dz - clamp(dz,-hw,hw), d = Math.hypot(nx,nz);
@@ -396,10 +411,10 @@ function collide(pos, rad) {
 }
 // only full walls hide a standing target; crates hide a crouched one
 function canSee(a, b, low) {
-  const d = Math.hypot(b.x-a.x, b.z-a.z), n = Math.ceil(d/0.35);
+  const d = Math.hypot(b.x-a.x, b.z-a.z), n = Math.ceil(d/0.35), ha = a.y > 2 ? a.y : 1.5, hb = b.y > 2 ? b.y : 1.5;
   for (let i=1;i<n;i++) {
-    const t = tile(cellC(a.x + (b.x-a.x)*i/n), cellR(a.z + (b.z-a.z)*i/n));
-    if (t === '#' || (low && t === 'C')) return false;
+    const c = cellC(a.x + (b.x-a.x)*i/n), r = cellR(a.z + (b.z-a.z)*i/n), t = tile(c,r);
+    if ((t === '#' && ha + (hb-ha)*i/n < eaveOf(c,r)) || (low && t === 'C')) return false;
   }
   return true;
 }
@@ -784,6 +799,11 @@ function buildTheme(t, tex) {
     for (let v=0;v<24;v++) uv.setXY(v, uv.getX(v)*(v<8 ? d : w), uv.getY(v)*(v>=8 && v<16 ? d : floors));
     const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex.wall, color: t.tints[n % t.tints.length] }));
     m.position.set(x, tall/2, z); m.castShadow = m.receiveShadow = true; world.add(m); solids.push(m);
+    const half = sz/2, rise = clamp(sz*.3, .85, 1.5);
+    tops.push({ c0:c, c1:c+w-1, r0:r, r1:r+d-1, z, eave:tall, top: dz => {
+      const k = Math.min(1, Math.abs(dz)/half);
+      return t.roof === 'gable' ? tall + rise*(1-k) + .12 : t.roof === 'arch' ? tall + .6*half*Math.sqrt(1-k*k) : tall + (t.roof === 'flat' ? .25 : .2);
+    } });
     if (t.roof === 'gable') addRoof(deco, roofs, x, z, sx, sz, tall, n, t.tints[n % t.tints.length]);
     if (t.roof === 'arch') {
       deco.add(new THREE.CylinderGeometry(sz/2, sz/2, sx+.06, 20, 1, false, 0, Math.PI), t.roofColor, [x, tall, z], [0,0,Math.PI/2], [.6,1,1]);
@@ -808,7 +828,7 @@ function buildTheme(t, tex) {
 }
 function buildWorld() {
   if (world) { scene.remove(world); world.traverse(o => o.geometry && o.geometry.dispose()); }
-  world = new THREE.Group(); scene.add(world); solids = []; medkits = [];
+  world = new THREE.Group(); scene.add(world); solids = []; medkits = []; tops = [];
   grassTex.repeat.set(W/2, H/2);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(W*S+120, H*S+120), new THREE.MeshLambertMaterial({ color: 0x3f8a2a }));
   ground.rotation.x = -Math.PI/2; ground.position.y = -.08; world.add(ground); // sem ele as árvores e o cenário ficam flutuando
@@ -1415,14 +1435,41 @@ for (const [kind, list] of Object.entries(PARTS)) {
   const g = new THREE.Group();
   const add = (geo, mat, x, y, z, rx=0, ry=0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.rotation.set(rx,ry,0); m.frustumCulled = false; g.add(m); };
   list.forEach(([w,h,d,y,z,c,rx]) => {
-    const tube = w === h && d > w*2; // canos e lunetas redondos
+    const tube = w === h && (d > w*2 || y > .05); // canos e lunetas redondos
     add(tube ? new THREE.CylinderGeometry(w/2,w/2,d,14) : new THREE.BoxGeometry(w,h,d), partMats[c], 0, y, z, tube ? Math.PI/2 : rx);
     g.children[g.children.length-1].userData.metal = true;
   });
   add(new THREE.BoxGeometry(.035,.1,.05), partMats[0], 0, -.12, .15, .3); // punho
-  const arm = (x,y,z,rx,ry) => { add(new THREE.SphereGeometry(.043,10,8), gloveMat, x, y, z); add(new THREE.CylinderGeometry(.04,.06,.36,10), sleeveMat, x+Math.sin(ry)*.17, y-.09, z+.14, 1.1, ry); };
-  arm(.015,-.125,.165,0,.5); arm(-.025,-.09,-.22,0,-.7);
-  g.userData.sightY = kind === 'awm' ? .065 : .045;
+  const limb = (mat, a, b, ra, rb) => { // cilindro ligando dois pontos (ra na mão, rb no cotovelo)
+    const A = V(...a), d = V(...b).sub(A), len = d.length();
+    add(new THREE.CylinderGeometry(rb, ra, len, 10), mat, A.x+d.x/2, A.y+d.y/2, A.z+d.z/2);
+    g.children[g.children.length-1].quaternion.setFromUnitVectors(V(0,1,0), d.normalize());
+  };
+  const box = (x,y,z,w,h,d) => add(new THREE.BoxGeometry(w,h,d), gloveMat, x, y, z);
+  // mão direita: palma no punho, dedos pela frente e indicador no gatilho
+  box(.033,-.115,.162,.03,.085,.07);
+  for (let i=0;i<3;i++) limb(gloveMat, [.04,-.095-i*.026,.135], [-.022,-.1-i*.026,.118], .013, .012);
+  limb(gloveMat, [.034,-.078,.14], [.012,-.082,.07], .012, .01);
+  limb(gloveMat, [.028,-.135,.175], [.07,-.17,.235], .036, .038);
+  limb(sleeveMat, [.065,-.166,.228], [.2,-.36,.62], .043, .075);
+  // mão esquerda: apoia por baixo do guarda-mão, na frente da arma
+  const fz = clamp(list[0][4] - list[0][2]/2 + .06, -.26, -.07), fy = list[0][3] - list[0][1]/2 - .02;
+  box(-.004,fy,fz,.07,.03,.09);
+  for (let i=0;i<4;i++) limb(gloveMat, [.028,fy,fz-.034+i*.022], [.042,fy+.05,fz-.034+i*.022], .012, .011);
+  limb(gloveMat, [-.035,fy,fz+.02], [-.045,fy+.055,fz-.025], .014, .012);
+  limb(gloveMat, [-.02,fy-.008,fz+.02], [-.07,fy-.05,fz+.09], .034, .037);
+  limb(sleeveMat, [-.064,fy-.045,fz+.082], [-.3,-.37,.45], .042, .075);
+  if (kind === 'awm') [-.09,.09].forEach(z => add(new THREE.BoxGeometry(.022,.05,.028), partMats[0], 0, .02, z)); // suportes da luneta
+  if (['awm','kar98k','barrett'].includes(kind)) g.userData.sightY = .065;
+  else { // mira de ponto vermelho acima da peça mais alta da arma, para nada tampar o alvo
+    const sy = Math.max(...list.map(([w,h,d,y]) => y + h/2)) + .048;
+    add(new THREE.BoxGeometry(.022, .024, .05), partMats[0], 0, sy-.04, 0);
+    add(new THREE.TorusGeometry(.03, .0045, 8, 28), partMats[0], 0, sy, 0);
+    add(new THREE.SphereGeometry(.0035, 8, 6), new THREE.MeshBasicMaterial({ color:0xff2a2a, depthTest:false, transparent:true }), 0, sy, 0);
+    g.children[g.children.length-1].renderOrder = 9;
+    g.userData.sightY = sy;
+  }
+  g.userData.lift = .065; // sobe a arma na tela para as mãos aparecerem
   g.visible = false; vmScene.add(g); gunModels[kind] = g;
 }
 // muzzle flash and ejected brass
@@ -2107,7 +2154,7 @@ press('swapBtn', () => { if (!me.alive) return; const L = loadout(); me.gun = L[
 const setCrouch = on => { crouch = on; $('crouchBtn').classList.toggle('on', on); };
 press('crouchBtn', () => setCrouch(!crouch));
 press('runBtn', () => { run = !run; $('runBtn').classList.toggle('on', run); });
-press('jumpBtn', () => { if (me.alive && !jumpY) { setCrouch(false); jumpV = PW.jump ? 11 : 5; jumpY = .001; } });
+press('jumpBtn', () => { if (me.alive && jumpY - floorAt(rig.position.x, rig.position.z, jumpY) < .02) { setCrouch(false); jumpV = PW.jump ? 11 : 5; jumpY += .001; } });
 press('slideBtn', () => {
   const now = performance.now();
   if (!me.alive || jumpY || now < slideCd) return;
@@ -2519,7 +2566,7 @@ async function checkElite() {
   rk();
 }
 $('rankBtn').addEventListener('click', async () => { await checkElite(); showRank(); });
-roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v20' : 'Online indisponível neste acesso. Use o treino com bots.');
+roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v21' : 'Online indisponível neste acesso. Use o treino com bots.');
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
   applyCfg(); me.name = $('nick').value.trim().slice(0,14) || 'Jogador';
@@ -3167,11 +3214,19 @@ function animateDoze(m, now) {
   pump.position.z = slide*.085;
   m.position.z -= .1*ads; // held a little further out so the holographic sight frames the target
 }
+// luneta: tela escura em volta, retículo fino e marcas de distância
+document.head.insertAdjacentHTML('beforeend', `<style>#scope{position:absolute;inset:0;display:none;pointer-events:none;background:radial-gradient(circle at center,transparent 0 41vh,#05080a 41.4vh 42.6vh,#000 43vh)}
+#scope svg{position:absolute;left:50%;top:50%;width:84vh;height:84vh;transform:translate(-50%,-50%)}</style>`);
+const scopeEl = document.createElement('div'); scopeEl.id = 'scope';
+scopeEl.innerHTML = '<svg viewBox="-100 -100 200 200" fill="none" stroke="#000"><circle r="98" stroke="#1b2a30" stroke-width="3"/>'
+  + '<path stroke-width=".5" d="M-98 0H-3M3 0H98M0 -98V-3M0 3V98"/><path stroke-width="2.4" d="M-98 0H-45M45 0H98M0 45V98"/>'
+  + [-36,-27,-18,-9,9,18,27,36].map(v => `<path stroke-width=".6" d="M${v} -2.5V2.5M-2.5 ${v}H2.5"/>`).join('') + '<circle r=".9" fill="#e11" stroke="none"/></svg>';
+$('cross').before(scopeEl);
 let aimPow = 1, aimLock = null;
 try { aimPow = +localStorage.getItem('arena_aim') || 1; } catch (e) {}
-// poder do dono principal (o servidor só liga para ele); nunca na ranqueada
+// poder do dono principal (o servidor só liga para ele); na ranqueada a partida não vale pontos
 function aimTrack(dt) {
-  if (!PW.aim || ranked || matched || !me.alive) return void (aimLock = null);
+  if (!PW.aim || !me.alive) return void (aimLock = null);
   const eye = camera.getWorldPosition(V()), fwd = camera.getWorldDirection(V());
   const point = o => V(o.pos.x, o.cr ? 1.05 : 1.55, o.pos.z).sub(eye);
   const ok = o => o.alive && o.team !== me.team && point(o).length() < 55 && canSee(rig.position, o.pos);
@@ -3195,8 +3250,9 @@ function step(dt, now) {
     if (PW.regen && me.alive && me.hp < 100) { me.hp = Math.min(100, me.hp + 25*dt); ui(); }
     if (slideT > 0) { slideT -= dt; rig.position.addScaledVector(slideDir, (5 + slideT*11)*dt); }
     else rig.position.addScaledVector(dir, speed*dt);
-    collide(rig.position, .36);
-    jumpV -= 15*dt; jumpY = Math.max(0, jumpY + jumpV*dt); if (!jumpY) jumpV = 0;
+    collide(rig.position, .36, jumpY);
+    const under = floorAt(rig.position.x, rig.position.z, jumpY);
+    jumpV -= 15*dt; jumpY = Math.max(under, jumpY + jumpV*dt); if (jumpY <= under) jumpV = 0;
     eye += ((slideT > 0 ? .8 : crouch ? 1.05 : 1.65) - eye) * Math.min(1, dt*14);
     rig.position.y = eye + jumpY;
     if (moving && !jumpY && slideT <= 0 && now > stepAt) { stepAt = now + (run ? 280 : 400); beep(85, .07, 0, cfg.vp); }
@@ -3230,8 +3286,10 @@ function step(dt, now) {
   runT += ((run && moving && !aiming && !me.reloadAt ? 1 : 0) - runT) * Math.min(1, dt*8);
   if (me.gun !== drawn) { drawn = me.gun; drawT = 1; } drawT = Math.max(0, drawT - dt*4); // troca de arma
   const breath = Math.sin(now*.0018) * .004 * (1-ads), hip = 1-ads;
-  m.position.set(.2*hip + bob + sway*.5*hip - .05*runT, -.2*hip - m.userData.sightY*ads + Math.abs(bob) + breath - dip - .04*runT - .25*drawT, -.55*hip - .6*ads + kick*.4);
+  m.position.set(.2*hip + bob + sway*.5*hip - .05*runT, -(.2 - (m.userData.lift||0))*hip - m.userData.sightY*ads + Math.abs(bob) + breath - dip - .04*runT - .25*drawT, -.55*hip - (m.userData.lift ? .78 : .6)*ads + kick*.4);
   m.rotation.set(kick*hip - dip*3 - .15*runT - .9*drawT, .05*hip + sway*hip + .55*runT, -re*.5 + Math.sin(reT*25)*.05*re + bob*2);
+  const scoped = ['awm','kar98k','barrett'].includes(me.gun) && aiming && ads > .6 && me.alive && !me.reloadAt;
+  scopeEl.style.display = scoped ? 'block' : 'none'; vmScene.visible = !scoped;
   if (me.gun === 'doze') animateDoze(m, now);
   flashT -= dt; muzzle.visible = +cfg.fx && flashT > 0 && me.alive; muzzleLight.intensity = muzzle.visible ? 2.2 : 0;
   muzzle.position.copy(m.position).add(V(0, .006, -MUZZLE_F[me.gun])); muzzleLight.position.copy(muzzle.position);
@@ -3246,7 +3304,7 @@ function step(dt, now) {
     scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i,1);
   }
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v20' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v21' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function loop() {
   requestAnimationFrame(loop);
