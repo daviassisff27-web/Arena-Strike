@@ -1416,7 +1416,7 @@ const gunModels = {};
 ['scar','ump','deagle','doze'].forEach(k => { const m = buildGunModel(k); m.visible = false; vmScene.add(m); gunModels[k] = m; });
 // modelos próprios: [larg, alt, comp, y, z, cor, inclinação]; cor 0 metal, 1 madeira, 2 verde, 3 areia
 const PARTS = {
-  ak47: [[.07,.09,.34,-.04,0,0],[.075,.06,.18,-.05,-.25,1],[.025,.025,.3,-.015,-.46,0],[.022,.022,.2,.025,-.28,0],[.05,.11,.07,-.13,-.06,0,.25],[.045,.1,.065,-.21,-.1,0,.55],[.055,.1,.25,-.07,.28,1,.12],[.012,.06,.012,.03,-.57,0]],
+  ak47: [[.07,.09,.34,-.04,0,0],[.075,.06,.18,-.05,-.25,1],[.026,.026,.42,-.024,-.4,0],[.02,.02,.19,.002,-.265,0],[.05,.11,.07,-.13,-.06,0,.25],[.045,.1,.065,-.21,-.1,0,.55],[.055,.1,.25,-.07,.28,1,.12],[.012,.038,.012,-.011,-.575,0]],
   m4a1: [[.065,.085,.3,-.035,0,0],[.075,.075,.24,-.035,-.27,0],[.025,.025,.2,-.025,-.47,0],[.02,.025,.3,.02,-.1,0],[.042,.17,.075,-.15,-.05,0,.12],[.035,.035,.18,-.04,.23,0],[.055,.13,.08,-.07,.34,0],[.02,.07,.03,.03,-.36,0]],
   mp5:  [[.06,.08,.3,-.035,0,0],[.07,.07,.14,-.045,-.22,0],[.03,.03,.14,-.02,-.36,0],[.035,.19,.05,-.16,-.07,0,.35],[.018,.018,.2,-.02,.24,0],[.018,.018,.2,-.07,.24,0],[.04,.11,.03,-.045,.34,0],[.05,.04,.05,.025,-.26,0]],
   p90:  [[.075,.14,.5,-.06,.06,2],[.055,.035,.36,.03,-.03,0],[.08,.05,.14,-.14,-.12,2,-.2],[.028,.028,.1,-.035,-.25,0],[.03,.06,.04,.075,0,0],[.08,.09,.1,-.08,.28,0]],
@@ -1449,16 +1449,22 @@ for (const [kind, list] of Object.entries(PARTS)) {
   
   if (kind === 'awm') [-.09,.09].forEach(z => add(new THREE.BoxGeometry(.022,.05,.028), partMats[0], 0, .02, z)); // suportes da luneta
   if (['awm','kar98k','barrett'].includes(kind)) g.userData.sightY = .065;
-  else if (kind === 'ak47') { // trilho e mira ponto vermelho da AK-47 encaixados no tampo do receptor
-    const top = list[0][3] + list[0][1]/2, railTop = top + .012, z0 = -.02, yWin = railTop + .045;
+  else if (kind === 'ak47') { // AK-47: cano, tubo de gás e massa frontal presos no corpo + mira red dot no eixo do retículo
+    const top = list[0][3] + list[0][1]/2, yOpt = .06, zOpt = .03, Rin = .039, rt = .004;
     const box = (w,h,d,y,z,x=0) => { add(new THREE.BoxGeometry(w,h,d), partMats[0], x, y, z); g.children[g.children.length-1].userData.metal = true; };
-    box(.042, .008, .24, top + .004, -.01);                                           // trilho apoiado no tampo do receptor
-    for (let i=0;i<7;i++) box(.048, .004, .012, top + .01, -.1 + i*.03);              // encaixes do trilho
-    box(.054, .01, .07, railTop + .005, z0);                                          // base de fixação presa ao trilho
-    box(.054, .021, .034, railTop + .0205, z0);                                       // corpo inferior da mira
-    box(.006, .028, .034, yWin, z0, -.024); box(.006, .028, .034, yWin, z0, .024);     // laterais simétricas
-    box(.054, .006, .034, yWin + .017, z0);                                           // tampa superior nivelada
-    g.userData.sightY = yWin;                                                        // centro óptico da janela, no eixo central x = 0
+    const rod = (r,len,y,z) => { add(new THREE.CylinderGeometry(r,r,len,14), partMats[0], 0, y, z, Math.PI/2); g.children[g.children.length-1].userData.metal = true; };
+    box(.034, .041, .032, -.0155, -.334);                                                  // bloco de gás dianteiro unindo cano, madeira e tubo de gás
+    box(.036, .034, .03, -.007, -.172);                                                    // base traseira do tubo de gás presa ao receptor
+    rod(.004, .22, -.039, -.46);                                                           // haste de limpeza sob o cano
+    box(.026, .024, .03, -.024, -.575);                                                    // base da massa de mira abraçando o cano
+    box(.004, .024, .024, -.002, -.575, -.012); box(.004, .024, .024, -.002, -.575, .012); // orelhas laterais da massa
+    rod(.0145, .024, -.024, -.598);                                                        // quebra-chama na ponta do cano
+    box(.036, .007, .2, top + .0035, .01);                                                 // trilho rente ao tampo do receptor
+    box(.04, .008, .03, top + .004, zOpt);                                                 // base de fixação da mira no trilho
+    box(.028, .0125, .022, .01425, zOpt);                                                  // montagem entre a base e o aro óptico
+    add(new THREE.TorusGeometry(Rin + rt, rt, 12, 40), partMats[0], 0, yOpt, zOpt); g.children[g.children.length-1].userData.metal = true; // aro redondo aberto
+    box(.018, .01, .02, yOpt + Rin + 2*rt - .001, zOpt);                                   // tampa curta no topo do aro (acima da janela)
+    g.userData.sightY = yOpt - .06;                                                        // centro do aro (yOpt) coincide com o centro exato da tela no ADS
   }
   else { // mira de ponto vermelho acima da peça mais alta da arma, para nada tampar o alvo
     const sy = Math.max(...list.map(([w,h,d,y]) => y + h/2)) + .048;
