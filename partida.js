@@ -51,7 +51,7 @@ function preparo(){
     // tira só a arma antiga; os braços e as animações continuam
     g.children.slice().forEach(o=>{if(o.name!=='arms')g.remove(o)});
     for(const mt in lotes){const geo=new THREE.BufferGeometry();for(const [n,t] of [['position',3],['normal',3],['uv',2]])geo.setAttribute(n,new THREE.Float32BufferAttribute(lotes[mt][n],t));
-      const o=new THREE.Mesh(geo,mats[mt]);o.userData.metal=mt==='s';o.frustumCulled=false;o.castShadow=true;g.add(o)}
+      const o=new THREE.Mesh(geo,mats[mt]);o.userData.metal=true;o.frustumCulled=false;o.castShadow=true;g.add(o)}
     const ponto=new THREE.Mesh(new THREE.SphereGeometry(.0022,8,6),new THREE.MeshBasicMaterial({color:0xff2020}));ponto.position.set(0,.069,.02);ponto.frustumCulled=false;g.add(ponto);
     g.userData.sightY=.069;
     if(typeof gunBase==='object')delete gunBase.m4a1;
