@@ -402,6 +402,7 @@ function expansao(i) {
 const S = 2.4;
 let mapId = 0, MAP, W, H, spawns = [[],[]], medSpots = [];
 function loadMap(i) {
+  if (!HALF_MAPS[i]) i = 0;
   mapId = i;
   const half = expansao(i).g;
   // the second half is the first one rotated 180 degrees, so both teams get the same map
