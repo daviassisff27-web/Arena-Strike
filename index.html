@@ -1811,7 +1811,7 @@ function killNotice(name) {
   career.k++; career.best = Math.max(career.best, ++streak); save();
   const lv = Math.min(4, streak), box = $('killMsg');
   const title = document.createElement('b'), who = document.createElement('small');
-  title.textContent = STREAKS[lv-1] + (streak > 4 ? ' ×' + streak : '');
+  title.textContent = (streak >= 7 ? 'LENDÁRIO' : streak >= 5 ? 'DEVASTADOR' : STREAKS[lv-1]) + (streak > 4 ? ' ×' + streak : '');
   who.textContent = 'Você eliminou ' + name;
   box.replaceChildren(title, who);
   box.className = ''; box.style.display = 'block'; void box.offsetWidth; box.className = 'lv' + lv;
@@ -4108,15 +4108,16 @@ function tela(titulo) {
   return { el, add, corpo };
 }
 const auth = () => ({ Authorization:'Bearer ' + localStorage.getItem('arena_token') });
-function openMis() {
-  const { el, add, corpo } = tela('MISSÕES'); let aba = 'd', dados = null, aviso = 'Carregando...';
+function openMis(inicio = 'd') {
+  const { el, add, corpo } = tela('MISSÕES'); let aba = inicio, dados = null, aviso = 'Carregando...';
   const pedir = async body => { try { const r = await fetch('/api/missions', { method:body ? 'POST' : 'GET', headers:auth(), body:body && JSON.stringify(body), cache:'no-store' }); const j = await r.json(); if (!r.ok) throw Error(j.error); dados = j; aviso = ''; } catch (e) { aviso = e.message || 'Sem conexão.'; } if (el.isConnected) draw(); };
   function draw() {
     corpo.textContent = '';
     const tabs = add('div','',corpo,'lin');
-    [['d','MISSÕES DIÁRIAS'],['p','MISSÕES PRINCIPAIS']].forEach(([k,n]) => add('button',n,tabs,k === aba ? 'ok' : '').onclick = () => { aba = k; draw(); });
+    [['l','LOGIN DIÁRIO'],['d','MISSÕES DIÁRIAS'],['p','MISSÕES PRINCIPAIS']].forEach(([k,n]) => add('button',n,tabs,k === aba ? 'ok' : '').onclick = () => { aba = k; draw(); });
     if (aviso) add('p',aviso,corpo); if (!dados) return;
     add('div','Nível ' + dados.nivel + ' · ' + dados.xp + ' XP · 🪙 ' + dados.ouro, corpo);
+    if (aba === 'l') return diario();
     if (aba === 'd') add('div','',corpo).dataset.fim = dados.fim;
     (aba === 'd' ? dados.lista : dados.principais).forEach(m => {
       const l = add('div','',corpo,'lin'); add('div',m.icone,l).style.fontSize = '24px';
@@ -4128,10 +4129,30 @@ function openMis() {
     });
     relogio();
   }
+  function diario() {
+    const l = dados.login; if (!l) return add('p','Recompensa indisponível no momento.',corpo);
+    add('div', 'Entre todo dia para ganhar mais ouro. Sequência: ' + (l.pronto ? l.seq - 1 : l.seq) + ' dia(s). Se faltar um dia, volta ao dia 1.', corpo);
+    l.premios.forEach((ouro,i) => {
+      const feito = i < l.hoje || (i === l.hoje && !l.pronto), agora = i === l.hoje && l.pronto;
+      const linha = add('div','',corpo,'lin' + (agora ? ' p1' : ''));
+      add('div', 'Dia ' + (i+1) + ' · 🪙 ' + ouro, linha, 'm');
+      const b = add('button', feito ? '✔ Recebido' : agora ? 'RESGATAR' : 'Em breve', linha, agora ? 'ok' : ''); b.disabled = !agora;
+      b.onclick = () => { b.disabled = true; pedir({ id:'login' }); };
+    });
+  }
   const relogio = () => { const e = corpo.querySelector('[data-fim]'); if (!e) return; const s = Math.max(0, (e.dataset.fim - Date.now())/1000 | 0); e.textContent = '⏳ Novas missões em ' + (s/3600|0) + 'h ' + (s/60%60|0) + 'min ' + (s%60) + 's'; if (!s) pedir(); };
   const id = setInterval(() => el.isConnected ? relogio() : clearInterval(id), 1000);
   draw(); pedir();
 }
+// ao chegar no lobby, abre a recompensa do dia se ela ainda não foi resgatada
+let vistoLogin = '';
+setInterval(async () => {
+  const t = localStorage.getItem('arena_token');
+  if (!t || vistoLogin === t || inGame || document.hidden || $('lobby').style.display === 'none' || document.querySelector('.tela')) return;
+  vistoLogin = t;
+  try { const r = await fetch('/api/missions', { headers:auth(), cache:'no-store' }); if (!r.ok) throw 0;
+    if ((await r.json()).login?.pronto && !inGame) openMis('l'); } catch (e) { vistoLogin = ''; }
+}, 4000);
 function openTop() {
   const { el, add, corpo } = tela('🏆 TOP GLOBAL'), lista = add('div','',corpo), feedBox = add('div','',corpo), linhas = new Map();
   let antes = null; const eventos = [];

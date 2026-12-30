@@ -26,12 +26,17 @@ const PRINCIPAIS=[
 const total=u=>u.tot||(u.tot={j:u.games||0,k:(u.stats&&u.stats.k)||0,v:u.w||0,pago:{}});
 function principais(u){const t=total(u);return PRINCIPAIS.map(([c,icone,nome,metas,ouro,xp])=>{const e=t.pago[c]||0,i=Math.min(e,metas.length-1);
   return{id:'p:'+c,icone,nome,etapa:i+1,etapas:metas.length,meta:metas[i],ouro:ouro[i],xp:xp[i],feito:Math.min(metas[i],t[c]),pago:e>=metas.length}})}
+// recompensa de login: só ouro, sete dias em ciclo; faltar um dia volta ao dia 1
+const LOGIN=[50,75,100,125,150,200,400];
+function login(u,dia){const l=u.diario||{},pronto=!l.dia||l.dia<dia,ontem=new Date(Date.parse(dia)-864e5).toISOString().slice(0,10),
+  seq=pronto?(l.dia===ontem?l.seq+1:1):l.seq;return{pronto,seq,hoje:(seq-1)%7,premios:LOGIN}}
 function jogo(u,r,dia){const t=total(u);t.j++;t.k+=r.k|0;if(r.won)t.v++;const x=doDia(u,dia);for(const id of x.ids){const m=achar(id);x.p[id]=Math.min(m[3],(x.p[id]||0)+m[6](r))}}
 function ver(u,dia){const x=doDia(u,dia),xp=u.xp||0;
-  return{principais:principais(u),xp,nivel:1+Math.floor(xp/500),ouro:u.gold||0,fim:Date.parse(dia)+27*36e5,
+  return{login:login(u,dia),principais:principais(u),xp,nivel:1+Math.floor(xp/500),ouro:u.gold||0,fim:Date.parse(dia)+27*36e5,
     lista:x.ids.map(id=>{const [,icone,nome,meta,ouro,pts]=achar(id);return{id,icone,nome,meta,ouro,xp:pts,feito:x.p[id]||0,pago:!!x.pago[id]}})}}
 // marca como pago antes de creditar: o mesmo resgate não vale duas vezes
 function resgatar(u,id,dia,coin){
+  if(id==='login'){const l=login(u,dia);if(!l.pronto)return false;u.diario={dia,seq:l.seq};coin(u,l.premios[l.hoje],'login diário: dia '+(l.hoje+1));return true}
   if(id.startsWith('p:')){const c=id.slice(2),m=principais(u).find(x=>x.id===id);if(!m||m.pago||m.feito<m.meta)return false;
     total(u).pago[c]=m.etapa;u.xp=(u.xp||0)+m.xp;coin(u,m.ouro,'missão principal: '+m.nome);return true}const x=doDia(u,dia),m=achar(id);
   if(!m||!x.ids.includes(id)||x.pago[id]||(x.p[id]||0)<m[3])return false;
@@ -45,7 +50,7 @@ const ROTA=`if (url === '/api/missions') {
       if (q.method === 'POST') {
         const parsed = await readJsonBody(q, 200);
         if (parsed.tooLarge) return;
-        if (!globalThis.MISSOES.resgatar(u, String(parsed.data?.id), today(), coin)) return out(409, { error: 'Missão incompleta ou já resgatada.' });
+        if (!globalThis.MISSOES.resgatar(u, String(parsed.data?.id), today(), coin)) return out(409, { error: 'Recompensa indisponível ou já resgatada.' });
         await save();
       }
       return out(200, globalThis.MISSOES.ver(u, today()));
