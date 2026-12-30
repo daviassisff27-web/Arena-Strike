@@ -181,7 +181,7 @@ header h1{order:-1;display:block!important;font-size:19px;line-height:.85;width:
 <div id="view"></div>
 <div id="lobby">
 <header><div class="who"><b>★</b><div><input id="nick" type="text" maxlength="14" aria-label="Apelido"><small id="stats"></small></div></div><h1>Arena Strike</h1><small id="net">Verificando conexão...</small></header>
-<nav class="left"><div class="seg maps" data-k="map"><button data-v="0" class="sel"><canvas></canvas>Labirinto<i>Corredores e emboscadas</i></button><button data-v="1"><canvas></canvas>Bairro Abandonado<i>Casas e carros, 4x4</i></button><button data-v="2"><canvas></canvas>Base Militar<i>Galpões e barricadas, 4x4</i></button><button data-v="3"><canvas></canvas>Vila Urbana<i>Prédios e barracas, 4x4</i></button><button data-v="4"><canvas></canvas>Complexo Industrial<i>Fábricas e tubos, 4x4</i></button><button data-v="5"><canvas></canvas>Arena Duelo<i>Pequena, para 1v1 e 2v2</i></button></div></nav>
+<nav class="left"><div class="seg maps" data-k="map"><button data-v="0" class="sel"><canvas></canvas>Labirinto<i>Corredores e emboscadas</i></button><button data-v="1"><canvas></canvas>Bairro Abandonado<i>Casas e carros, 4x4</i></button><button data-v="2"><canvas></canvas>Base Militar<i>Galpões e barricadas, 4x4</i></button><button data-v="3"><canvas></canvas>Vila Urbana<i>Prédios e barracas, 4x4</i></button><button data-v="4"><canvas></canvas>Complexo Industrial<i>Fábricas e tubos, 4x4</i></button><button data-v="5"><canvas></canvas>Arena Duelo<i>Pequena, para 1v1 e 2v2</i></button><button data-v="6"><canvas></canvas>Metrópole 2099<i>Mapa grande novo</i></button><button data-v="7"><canvas></canvas>Zona Vulcânica<i>Mapa grande novo</i></button><button data-v="8"><canvas></canvas>Abismo<i>Mapa grande novo</i></button><button data-v="9"><canvas></canvas>Cristal Negro<i>Mapa grande novo</i></button></div></nav>
 <nav class="right"><button class="big" data-p="pRank" id="rankBtn">Ranqueada</button><button class="big" data-p="pMode" id="modeBtn">Modo: 4v4</button><button class="big red" id="quick">Jogar online</button><button class="big" data-p="pOnline">Sala privada</button><button class="big blue" id="train">Treinar com bots</button><button class="big" data-p="pCustom">Personalizar</button><button class="big" id="cfg">Configurações</button><button class="big" data-p="pStats">Estatísticas</button><button class="big" data-p="pSkins">Inventário</button><button class="big" data-p="pBox" id="boxBtn">Caixas</button></nav>
 <div class="panel" id="pOnline"><div class="box">
 <label for="room">Nome da sala</label><input id="room" type="text" maxlength="18" value="" placeholder="Nome que você escolher" autocomplete="off">
@@ -361,12 +361,17 @@ const HALF_MAPS = [
   "#.........#",
   "#..##.##..#",
   "#.........#",
-  "#...#.#...#"]
+  "#...#.#...#"],
+ ["#########################", "#H.A...A....A....A...A..#", "#.......................#", "#..##.##..##.##..##.##..#", "#..#...#..#...#..#...#..#", "#.......................#", "#..#...#..#...#..#...#..#", "#..##.##..##.##..##.##..#", "#.......C.......C.......#", "#....##.##.....##.##....#", "#.C..#...#..C..#...#..C.#", "#......................H#", "#....##.##.....##.##....#"],
+ ["#########################", "#H.A...A....A....A...A..#", "#.......................#", "#..###..C.......C..##...#", "#..###....##.......##...#", "#...##....#####....##...#", "#...##....#####..####...#", "#......C.........##.....#", "#.....................###", "#.####..##..C.........###", "#.####..##.....####..C###", "#..........###.........H#", "#.......................#"],
+ ["#########################", "#H.A...A....A....A...A..#", "#.......................#", "#.###.###..###..###.###.#", "#.#.....#...C...#.....#.#", "#.#..C..#.......#..C..#.#", "#..........###..........#", "#.#.....#.......#.....#.#", "#.###.###.......###.###.#", "#........###.###........#", "#C.......#.....#.......C#", "#...###.....C.....###..H#", "#........###.###........#"],
+ ["#########################", "#H.A...A....A....A...A..#", "#..........##...........#", "#....##.C......##C...C..#", "####.##........##.......#", "#....##..####......######", "#.............C.........#", "#.......................#", "#..##........##...##....#", "#..##..###.C.##...##..#.#", "#..##C.###...##...##..#.#", "#.................##..#H#", "#.......................#"]
 ];
 // ---------- EXPANSÃO: aumenta o terreno de cada mapa (o miolo original fica igual) ----------
 // Recebe a primeira metade. Anel novo: rua externa, prédios, galerias cobertas, túneis e passarelas com rampa.
 // P = passarela elevada, u/d = rampa que sobe para baixo/cima. O servidor (lagcomp.js) lê esta mesma função.
 function expandirMapa(half, id) {
+  if (id > 5) return { g: half, rects: [], tetos: [], n: 0 };   // mapas novos já são grandes
   const duelo = half[0].length < 15, n = duelo ? 1 : 2, W2 = half[0].length + n*2, H2 = half.length + n;
   const g = Array.from({length:H2}, (_,r) => Array.from({length:W2}, (_,c) => !r || !c || c === W2-1 ? '#' : '.'));
   const rects = [], tetos = [], rect = (c,r,w,h) => { rects.push([c,r,w,h]); for (let y=r;y<r+h;y++) for (let x=c;x<c+w;x++) g[y][x] = '#'; };
@@ -900,6 +905,73 @@ function buildTheme(t, tex) {
   finishRoofs(roofs);
   const mesh = deco.mesh(skinMat); mesh.castShadow = true; world.add(mesh); solids.push(mesh);
 }
+// ---------- 4 mapas novos: cada um com materiais, formas, luz e animação próprios ----------
+function mapaNovo(k, floor) {
+  const w = world, alta = +cfg.q > 1, R = (a,b) => a + Math.random()*(b-a), o = new THREE.Object3D();
+  const tex = (draw, rx=1, ry=1) => { const t = canvasTex(256,256,draw); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx,ry); return t; };
+  const pontos = (g, cor, n, a, b) => { for (let i=0;i<n;i++) { g.fillStyle = cor; g.fillRect(R(0,256), R(0,256), R(a,b), R(a,b)); } };
+  const trincas = (g, cor, n, larg) => { g.strokeStyle = cor; g.lineWidth = larg; for (let i=0;i<n;i++) { let x = R(0,256), y = R(0,256); g.beginPath(); g.moveTo(x,y); for (let j=0;j<5;j++) g.lineTo(x += R(-30,30), y += R(-30,30)); g.stroke(); } };
+  const std = p => new THREE.MeshStandardMaterial(p), luz = (c,op=1) => new THREE.MeshBasicMaterial({ color:c, transparent:op<1, opacity:op, side:THREE.DoubleSide, depthWrite:op === 1 });
+  const lote = (geo, mat, lista, tiro) => { const m = new THREE.InstancedMesh(geo, mat, lista.length); lista.forEach(([x,y,z,sx=1,sy=1,sz=1,ry=0,cor],i) => { o.position.set(x,y,z); o.scale.set(sx,sy,sz); o.rotation.set(0,ry,0); o.updateMatrix(); m.setMatrixAt(i,o.matrix); if (cor !== undefined) m.setColorAt(i, new THREE.Color(cor)); }); m.frustumCulled = false; m.castShadow = m.receiveShadow = alta; w.add(m); if (tiro) solids.push(m); return m; };
+  const muros = [], cobre = [], livres = [];
+  MAP.forEach((l,r) => [...l].forEach((t,c) => (t === '#' ? muros : t === 'C' ? cobre : livres).push([wx(c), wz(r), c, r])));
+  const borda = ([,,c,r]) => !c || !r || c === W-1 || r === H-1, box = new THREE.BoxGeometry(1,1,1), anim = [];
+  const cfgK = [
+    { fog:0x0b1030, sky:0x141a4a, sun:0x9fb4ff, h:6 }, { fog:0x4a1c0c, sky:0x8a3410, sun:0xffa04a, h:4 },
+    { fog:0x043050, sky:0x0a5a8c, sun:0x8fdcff, h:4 }, { fog:0x0a0614, sky:0x07040e, sun:0xc9a8ff, h:4.5 }][k];
+  scene.fog.color.set(cfgK.fog); sky.material.color.set(cfgK.sky); sun.color.set(cfgK.sun);
+  const piso = [
+    g => { g.fillStyle = '#14161f'; g.fillRect(0,0,256,256); pontos(g,'#262a38',900,1,3); g.fillStyle = 'rgba(0,220,255,.45)'; g.fillRect(0,0,256,3); g.fillStyle = 'rgba(255,40,180,.35)'; g.fillRect(0,0,3,256); },
+    g => { g.fillStyle = '#231b18'; g.fillRect(0,0,256,256); pontos(g,'#3a2e29',500,3,9); trincas(g,'#0b0706',14,4); trincas(g,'#ff6a1a',4,1.5); },
+    g => { g.fillStyle = '#9fb3c2'; g.fillRect(0,0,256,256); g.strokeStyle = '#3d5568'; g.lineWidth = 6; g.strokeRect(0,0,256,256); g.strokeRect(64,64,128,128); g.fillStyle = '#35e0ff'; [[20,20],[228,20],[20,228],[228,228]].forEach(p => g.fillRect(p[0],p[1],8,8)); },
+    g => { g.fillStyle = '#2a2436'; g.fillRect(0,0,256,256); pontos(g,'#423a55',420,4,14); trincas(g,'#140f20',10,3); }][k];
+  floor.material = std({ map:tex(piso, W/2, H/2), roughness:[.18,.95,.3,.8][k], metalness:[.7,0,.35,.1][k], envMap: k === 0 || k === 2 ? envMap : null });
+  const rocha = (cor) => std({ color:cor, roughness:.95, flatShading:true });
+  if (k === 0) {   // cidade: prédios de vidro, faixas neon, hologramas
+    const vid = tex(g => { g.fillStyle = '#1b2340'; g.fillRect(0,0,256,256); for (let y=8;y<256;y+=32) for (let x=8;x<256;x+=32) { g.fillStyle = Math.random()<.35 ? ['#7ff4ff','#ffd27a','#ff6ad5'][x%3] : '#2e3c66'; g.fillRect(x,y,22,22); } });
+    const hs = muros.map(m => borda(m) ? 9 : 4 + (m[2]*7 + m[3]*3)%3*1.6);
+    lote(box, std({ map:vid, emissiveMap:vid, emissive:0x777777, metalness:.6, roughness:.25, envMap }), muros.map(([x,z],i) => [x,hs[i]/2,z,S,hs[i],S]), true);
+    [[0x00e5ff,.25],[0xff2bb0,3.1]].forEach(([c,y]) => lote(box, luz(c), muros.map(([x,z]) => [x,y,z,S+.06,.08,S+.06])));
+    lote(box, std({ color:0x39415c, metalness:.85, roughness:.3, envMap }), cobre.map(([x,z]) => [x,.65,z,1.7,1.3,1.7]), true);
+    lote(box, luz(0x00ffd0), cobre.map(([x,z]) => [x,1.34,z,1.2,.06,1.2]));
+    const letreiro = txt => tex(g => { g.clearRect(0,0,256,256); g.fillStyle = '#fff'; g.font = '900 52px system-ui'; g.textAlign = 'center'; g.fillText(txt,128,140); g.fillRect(20,170,216,6); });
+    [['NEO','#0ff',-.3,-.3],['2099','#f3c',.3,.3],['ARENA','#fc3',.3,-.3],['STRIKE','#6f9',-.3,.3]].forEach(([t,c,fx,fz],i) => { const h = new THREE.Mesh(new THREE.PlaneGeometry(7,7), new THREE.MeshBasicMaterial({ map:letreiro(t), color:c, transparent:true, opacity:.8, side:THREE.DoubleSide, depthWrite:false, blending:THREE.AdditiveBlending })); h.position.set(fx*W*S, 8, fz*H*S); w.add(h); anim.push(s => { h.rotation.y = s*.4 + i; h.material.opacity = .65 + Math.sin(s*5+i*2)*.2; }); });
+  } else if (k === 1) {   // vulcão: rochedos, lava correndo
+    lote(box, rocha(0x2a201d), muros.map(([x,z]) => [x,1.2,z,S,2.4,S]), true);
+    lote(new THREE.DodecahedronGeometry(1,0), rocha(0x3a2b25), muros.map(m => [m[0],2.5+(borda(m)?1.5:0),m[1],S*.62,R(.9,2.4)+(borda(m)?2:0),S*.62,R(0,6)]));
+    lote(new THREE.DodecahedronGeometry(1,0), rocha(0x4a2f26), cobre.map(([x,z]) => [x,.55,z,1,.9,1,R(0,6)]), true);
+    const lava = tex(g => { g.fillStyle = '#ff5a00'; g.fillRect(0,0,256,256); pontos(g,'#ffb020',120,6,22); pontos(g,'#7a1400',90,8,26); });
+    [-.27,.27].forEach(f => { const p = new THREE.Mesh(new THREE.PlaneGeometry(W*S-2*S, 1.8), new THREE.MeshBasicMaterial({ map:lava })); p.rotation.x = -Math.PI/2; p.position.set(0,.015,f*H*S); w.add(p); }); lava.repeat.set(16,1); anim.push(s => lava.offset.x = s*.08);
+    lote(new THREE.ConeGeometry(1,1,7), rocha(0x35231d), [0,1,2,3,4,5].map(i => [Math.cos(i*1.05)*(W*S*.85), 9, Math.sin(i*1.05)*(H*S*.85), 11, R(18,30), 11]));
+  } else if (k === 2) {   // abismo: painéis brancos, vidro e vida marinha do lado de fora
+    const painel = tex(g => { g.fillStyle = '#e8f1f6'; g.fillRect(0,0,256,256); g.fillStyle = '#8ea6b8'; for (let x=0;x<256;x+=64) g.fillRect(x,0,3,256); g.fillStyle = '#19c8ff'; g.fillRect(0,196,256,10); });
+    const fora = muros.filter(borda), dentro = muros.filter(m => !borda(m));
+    lote(box, std({ map:painel, metalness:.45, roughness:.3, envMap }), dentro.map(([x,z]) => [x,1.7,z,S,3.4,S]), true);
+    lote(box, std({ color:0x9fe4ff, transparent:true, opacity:.22, metalness:.9, roughness:.05, envMap, depthWrite:false }), fora.map(([x,z]) => [x,2.5,z,S,5,S]), true);
+    lote(box, std({ color:0x5d7688, metalness:.8, roughness:.35 }), fora.flatMap(([x,z]) => [[x,.3,z,S+.1,.6,S+.1],[x,5,z,S+.1,.25,S+.1]]));
+    lote(new THREE.CylinderGeometry(1,1,1,12), std({ color:0xdfeaf2, metalness:.6, roughness:.25, envMap }), cobre.map(([x,z]) => [x,.65,z,.85,1.3,.85]), true);
+    for (let i=0;i<14;i++) { const g = new THREE.Group(), m = rocha([0x2d6f8f,0xd9813a,0x8c5fb0][i%3]), c = new THREE.Mesh(new THREE.SphereGeometry(1,8,6), m), t = new THREE.Mesh(new THREE.ConeGeometry(.7,1.3,4), m); c.scale.set(2,.8,.6); t.rotation.z = -Math.PI/2; t.position.x = -2.4; g.add(c,t); if (!(i%7)) g.scale.setScalar(2.6); w.add(g);
+      const raio = W*S*.6 + R(4,16), alt = R(2,11), fase = i*.9; anim.push(s => { const a = s*.12 + fase; g.position.set(Math.cos(a)*raio, alt + Math.sin(s+fase), Math.sin(a)*raio); g.rotation.y = -a - Math.PI/2; t.rotation.y = Math.sin(s*6+fase)*.4; }); }
+  } else {   // caverna: rocha irregular, cristais gigantes, cachoeiras
+    lote(box, rocha(0x2b2338), muros.map(([x,z]) => [x,1.5,z,S,3,S]), true);
+    lote(new THREE.IcosahedronGeometry(1,0), rocha(0x3b3050), muros.map(m => [m[0],3+(borda(m)?2:0),m[1],S*.66,R(.8,2)+(borda(m)?2.5:0),S*.66,R(0,6)]));
+    const cor = [0x35f0ff,0xb14dff,0xff4fa8], cristal = new THREE.OctahedronGeometry(1,0);
+    const cm = lote(cristal, luz(0xffffff), muros.filter((m,i) => i%5 === 0).map((m,i) => [m[0],R(3.5,5.5),m[1],.55,R(1.6,3.4),.55,R(0,6),cor[i%3]]));
+    lote(cristal, std({ color:0xffffff, emissive:0x553388, metalness:.3, roughness:.15, flatShading:true }), cobre.map(([x,z],i) => [x,.8,z,.75,1.3,.75,i,cor[i%3]]), true);
+    const agua = tex(g => { g.fillStyle = '#2a7fc0'; g.fillRect(0,0,256,256); g.fillStyle = 'rgba(255,255,255,.55)'; for (let i=0;i<70;i++) g.fillRect(R(0,256),R(0,256),R(2,5),R(20,60)); });
+    const am = new THREE.MeshBasicMaterial({ map:agua, transparent:true, opacity:.75, side:THREE.DoubleSide }); anim.push(s => agua.offset.y = s*.9);
+    [-.3,0,.3].forEach(f => [-1,1].forEach(l => { const q = new THREE.Mesh(new THREE.PlaneGeometry(3,7), am); q.position.set(l*(W*S/2 - S*1.02), 3.5, f*H*S); q.rotation.y = -l*Math.PI/2; w.add(q); }));
+    livres.filter((m,i) => i%37 === 5).forEach(([x,z]) => { const p = new THREE.Mesh(new THREE.CircleGeometry(1.5,20), std({ color:0x1b6fa8, metalness:.9, roughness:.08, envMap, transparent:true, opacity:.8 })); p.rotation.x = -Math.PI/2; p.position.set(x,.012,z); w.add(p); });
+  }
+  const n = alta ? 260 : 90, pos = [];
+  for (let i=0;i<n;i++) pos.push(R(-W*S/2,W*S/2), R(0,9), R(-H*S/2,H*S/2));
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color:[0x8fdcff,0xffa552,0xbfeaff,0xd7a8ff][k], size:[.05,.11,.08,.07][k], transparent:true, opacity:.8, depthWrite:false })); w.add(pts);
+  const vy = [-7,.7,.5,.15][k], P = geo.attributes.position; let antes = 0;   // chuva, cinzas, bolhas, poeira
+  const passo = ms => { if (world !== w) return; const s = ms/1000, dt = Math.min(.05, s - antes); antes = s; for (let i=0;i<n;i++) { let y = P.getY(i) + vy*dt; if (y < 0) y = 9; else if (y > 9) y = 0; P.setY(i,y); } P.needsUpdate = true; anim.forEach(f => f(s)); requestAnimationFrame(passo); };
+  requestAnimationFrame(passo);
+}
+
 function buildWorld() {
   if (world) { scene.remove(world); world.traverse(o => o.geometry && o.geometry.dispose()); }
   world = new THREE.Group(); scene.add(world); solids = []; medkits = []; tops = [];
@@ -937,7 +1009,8 @@ function buildWorld() {
   setLighting(steel && !!+cfg.shadow);
   sun.color.set(theme ? theme.sun : 0xffedc8);
   floor.receiveShadow = steel;
-  if (theme) {
+  if (mapId > 5) mapaNovo(mapId - 6, floor);
+  else if (theme) {
     instanced('#', [S, theme.edgeH, S], theme.edgeH/2, surf({ map: tex.wall, color: theme.edge }), true);
     buildTheme(theme, tex);
   } else {
@@ -975,7 +1048,7 @@ function buildWorld() {
   forest.frustumCulled = false; world.add(forest); o.scale.setScalar(1);
   scenery();
   // grass tufts
-  const count = steel ? 0 : [0,0,160,900,1800][cfg.q];
+  const count = steel || mapId > 5 ? 0 : [0,0,160,900,1800][cfg.q];
   const q1 = new THREE.PlaneGeometry(.42,.3); q1.translate(0,.15,0);
   const tg = new THREE.BufferGeometry(), a1 = q1.toNonIndexed(), a2 = a1.clone(); a2.rotateY(Math.PI/2);
   ['position','uv'].forEach(n => tg.setAttribute(n, new THREE.Float32BufferAttribute([...a1.attributes[n].array, ...a2.attributes[n].array], a1.attributes[n].itemSize)));
@@ -1047,7 +1120,7 @@ function decorarExpansao(theme) {
 
 // cenário fora da arena: montanhas, torres, depósitos; poeira e fumaça em Alta/Ultra
 function scenery() {
-  const q = +cfg.q; if (q < 2) return;
+  const q = +cfg.q; if (q < 2 || mapId > 5) return;
   const k = kit(), rx = W*S/2, rz = H*S/2, at = (a,d) => { const c = Math.cos(a), s = Math.sin(a), t = 1/Math.max(Math.abs(c)/(rx+d), Math.abs(s)/(rz+d)); return [c*t, s*t]; }; // sobre um retângulo: em círculo os enfeites dos cantos caíam dentro da arena
   for (let i=0;i<(q>2?18:10);i++) { const [x,z] = at(i*.71, rnd(34,48)), h = rnd(9,20); k.cyl(rnd(.5,2), rnd(9,15), h, mapId === 3 ? 0x8d7d6c : 0x66736f, [x,h/2-.5,z], [0,rnd(0,3),0], [1,1,1], 7); }
   if (mapId === 2 || mapId === 4) for (let i=0;i<4;i++) { const [x,z] = at(i*Math.PI/2+.6, 9);
@@ -3206,7 +3279,7 @@ function showRank() {
 $('rankBtn').addEventListener('click', showRank);
 // ---------- matchmaking: queue room per mode; the oldest player in line forms the match ----------
 let mm = null, matched = null;
-const MM_MAPS = { 2:[0,1,2,3,4,5], 4:[0,1,2,3,4,5] }, MAP_NAMES = ['Labirinto','Bairro Abandonado','Base Militar','Vila Urbana','Complexo Industrial','Arena Duelo'];
+const MM_MAPS = { 2:[0,1,2,3,4,5,6,7,8,9], 4:[0,1,2,3,4,5,6,7,8,9] }, MAP_NAMES = ['Labirinto','Bairro Abandonado','Base Militar','Vila Urbana','Complexo Industrial','Arena Duelo','Metrópole 2099','Zona Vulcânica','Abismo','Cristal Negro'];
 let pid = '';
 try { pid = localStorage.getItem('arena_pid') || ''; } catch(e) {}
 // IDs só numéricos. A conversão é sempre igual, então os dois amigos chegam ao mesmo número.
@@ -3488,7 +3561,7 @@ function setup() {
   applyCfg(); me.name = $('nick').value.trim().slice(0,14) || 'Jogador';
   me.primary = me.gun = loadout()[0]; gfx = cfg.q >= 3 ? 'bonito' : 'leve';
   rw = [0,0]; rwEnd = rwGrace = 0; me.team = picks.team === '1' ? 1 : 0; me.k = me.d = me.a = 0; botScore = [0,0]; round = 0; slot = sub = 0; warned = false;
-  if (CFG.maps[picks.map]?.off) picks.map = String([0,1,2,3,4,5].find(i => !CFG.maps[i]?.off) ?? picks.map);
+  if (CFG.maps[picks.map]?.off) picks.map = String([0,1,2,3,4,5,6,7,8,9].find(i => !CFG.maps[i]?.off) ?? picks.map);
   if (CFG.modes[picks.mode]?.off) picks.mode = ['4','2','1','train'].find(m => !CFG.modes[m]?.off) ?? picks.mode;
   sharp = 1; slow = 0; perf = 0; loadMap(+picks.map); buildWorld(); resize();
   try { audio(); } catch(e) {}

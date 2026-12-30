@@ -348,7 +348,7 @@ function ensureUid(n) {
 
 // prev: mapa da rodada anterior, que não pode se repetir
 const okMap = (w, prev) => {
-  let on = [0, 1, 2, 3, 4, 5].filter((i) => !cfg().maps?.[i]?.off);
+  let on = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].filter((i) => !cfg().maps?.[i]?.off);
   if (on.length > 1) on = on.filter((i) => i !== prev);
   return on.includes(w) ? w : on[crypto.randomInt(on.length || 1)] ?? 0;
 };
