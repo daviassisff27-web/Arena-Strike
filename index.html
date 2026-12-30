@@ -3370,7 +3370,7 @@ async function checkElite() {
   rk();
 }
 $('rankBtn').addEventListener('click', async () => { await checkElite(); showRank(); });
-roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v37' : 'Online indisponível neste acesso. Use o treino com bots.');
+roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v38' : 'Online indisponível neste acesso. Use o treino com bots.');
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
   clearNades(); fxReset(); walked.clear();
@@ -4173,7 +4173,7 @@ function step(dt, now) {
   drawMini(now);
   updateTracers(dt);
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v37' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v38' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function applyPerf() {
   if (world?.userData.dust) world.userData.dust.visible = perf < 2;
@@ -4182,7 +4182,8 @@ function applyPerf() {
 }
 // ---------- KILLCAM: repete os últimos segundos pela visão de quem eliminou ----------
 // Só lê a partida: a reprodução usa cópias dos personagens e uma câmera própria.
-var KC_ANTES = 3200, KC_DEPOIS = 600, KC_ESPERA = 900;
+var KC_ANTES = 3200, KC_DEPOIS = 800, KC_ESPERA = 900;
+var KC_LENTA = 700, KC_VEL = .4;   // câmera lenta: começa 0,7 s antes da morte, a 40% da velocidade
 var kc = { frames:[], tiros:[], rec:0, ativo:null };
 var KC_NOMES = { nade:'Granada' };
 
@@ -4216,7 +4217,7 @@ function kcMorte(by, killerPeer, via, byTeam) {
   const now = performance.now();
   kc.rec = 0; kcRecord(now);
   kc.ativo = { id, nome:by, via, morte:now, inicio:now + KC_ESPERA, quadros:null };
-  me.respawnAt = Math.max(me.respawnAt, now + KC_ESPERA + KC_ANTES + KC_DEPOIS + 100);
+  me.respawnAt = Math.max(me.respawnAt, now + KC_ESPERA + (KC_ANTES - KC_LENTA) + (KC_LENTA + KC_DEPOIS)/KC_VEL + 100);
 }
 function kcBusy() { return !!(kc && kc.ativo); }
 
@@ -4299,9 +4300,13 @@ function kcRender(dt, now) {
   if (me.alive || !inGame) { kcStop(); return false; }
   if (now < a.inicio) return false;
   if (!a.quadros) { kcComeca(a, now); if (!kc.ativo) return false; }
-  const t = a.t0 + (now - a.real);
+  const lenta = Math.max(a.t0, a.morte - KC_LENTA), normal = lenta - a.t0, passou = now - a.real;
+  const t = passou < normal ? a.t0 + passou : lenta + (passou - normal)*KC_VEL;
+  const dtj = passou < normal ? dt : dt*KC_VEL;   // tempo do jogo dentro da repetição
   if (t > a.morte + KC_DEPOIS) { kcStop(); return false; }
-  const est = kcEstado(a.quadros, t), k = est.get(a.id);
+  const est = kcEstado(a.quadros, t);
+  // depois da eliminação a câmera de quem matou fica parada, olhando para você
+  const k = t > a.morte && a.via !== 'nade' ? kcEstado(a.quadros, a.morte).get(a.id) : est.get(a.id);
   if (!k) { kcStop(); return false; }
   if (t >= a.morte && est.has('me')) est.get('me').vivo = false;
 
@@ -4316,7 +4321,7 @@ function kcRender(dt, now) {
     const m = g.mesh, andou = Math.hypot(e.x - g.x, e.z - g.z); g.x = e.x; g.z = e.z;
     scene.add(m); m.position.set(e.x, e.y, e.z); m.rotation.y = e.r;
     if (m.userData.gun !== e.gun) setHeld(m, e.gun, e.sk);
-    animate3(m, dt, andou > .01, andou/Math.max(dt, .001) > 5 ? 7 : 4, e.cr, e.sl, e.vivo, e.am, e.rl);
+    animate3(m, dtj, andou > .01, andou/Math.max(dtj, .001) > 5 ? 7 : 4, e.cr, e.sl, e.vivo, e.am, e.rl);
     if (id === a.id) m.visible = false;
   });
 
@@ -4331,7 +4336,16 @@ function kcRender(dt, now) {
     gy = kcAngulo(gy, Math.atan2(-dx, -dz), peso); gp = kcEntre(gp, Math.atan2(dy, Math.hypot(dx, dz)), peso);
   }
   const arma = gunModels[k.gun] ? k.gun : 'scar', w = GUNS[arma] || GUNS.scar, mira = !!k.am;
-  a.fov = kcEntre(a.fov || 74, mira ? w.fov : 74, Math.min(1, dt*12));
+  a.vfov = kcEntre(a.vfov || 74, mira ? w.fov : 74, Math.min(1, dt*12));
+  // foco na sua queda: aponta para o seu corpo e aproxima se você estiver longe
+  let zoom = 74; const eu = est.get('me');
+  if (eu && a.via !== 'nade') {
+    const peso = clamp((t - a.morte + 150)/150, 0, 1), dx = eu.x - olho.x, dz = eu.z - olho.z, d = Math.hypot(dx, dz);
+    const alto = eu.y + 1.2 - .75*clamp((t - a.morte)/550, 0, 1);
+    gy = kcAngulo(gy, Math.atan2(-dx, -dz), peso); gp = kcEntre(gp, Math.atan2(alto - olho.y, d), peso);
+    if (peso > 0 && d > 8) zoom = kcEntre(74, clamp(74*8/d, 30, 74), peso);
+  }
+  a.fov = kcEntre(a.fov || 74, Math.min(zoom, a.vfov), Math.min(1, dt*8));
   kcCam = kcCam || new THREE.PerspectiveCamera();
   kcCam.fov = a.fov; kcCam.aspect = camera.aspect; kcCam.near = camera.near; kcCam.far = camera.far; kcCam.updateProjectionMatrix();
   kcCam.position.copy(olho); kcCam.rotation.order = 'YXZ'; kcCam.rotation.set(gp, gy, 0);
@@ -4344,10 +4358,10 @@ function kcRender(dt, now) {
     const de = s.id === a.id ? new THREE.Vector3(.16, -.13, -.8).applyEuler(kcCam.rotation).add(olho) : new THREE.Vector3(s.from[0], s.from[1] - .15, s.from[2]);
     p.setXYZ(0, de.x, de.y, de.z); p.setXYZ(1, s.to[0], s.to[1], s.to[2]); p.needsUpdate = true; a.rastro = .08;
   });
-  a.rastro = (a.rastro || 0) - dt; a.linha.frustumCulled = false; a.linha.visible = a.rastro > 0; scene.add(a.linha);
+  a.rastro = (a.rastro || 0) - dtj; a.linha.frustumCulled = false; a.linha.visible = a.rastro > 0; scene.add(a.linha);
 
   // a arma dele na mão
-  a.coice = Math.max(0, (a.coice || 0) - dt*7); a.clarao = (a.clarao || 0) - dt;
+  a.coice = Math.max(0, (a.coice || 0) - dtj*7); a.clarao = (a.clarao || 0) - dtj;
   const luneta = mira && ['awm','kar98k','barrett'].includes(arma);
   Object.values(gunModels).forEach(esconde); esconde(muzzle); esconde(throwArm);
   const m = gunModels[arma], tinta = [];
@@ -4358,7 +4372,7 @@ function kcRender(dt, now) {
   else m.position.set(.2, -(.2 - lift) - (k.rl ? .09 : 0), -.55 + a.coice*.05);
   m.rotation.set(a.coice*(mira ? .02 : .07), mira ? 0 : .05, k.rl ? -.45 : 0);
   if (a.clarao > 0 && m.visible) { muzzle.visible = true; muzzle.position.copy(m.position); muzzle.position.z -= MUZZLE_F[arma] || .6; muzzle.position.y += .006; }
-  const cena = vmScene.visible, fov = vmCam.fov; vmScene.visible = true; vmCam.fov = a.fov; vmCam.updateProjectionMatrix();
+  const cena = vmScene.visible, fov = vmCam.fov; vmScene.visible = true; vmCam.fov = a.vfov; vmCam.updateProjectionMatrix();
 
   renderer.clear(); renderer.render(scene, kcCam); renderer.clearDepth(); renderer.render(vmScene, vmCam);
 
@@ -4368,7 +4382,7 @@ function kcRender(dt, now) {
   vmScene.visible = cena; vmCam.fov = fov; vmCam.updateProjectionMatrix();
   a.ghosts.forEach(g => scene.remove(g.mesh)); scene.remove(a.linha);
 
-  const ui = kcTela(); ui.conta.textContent = Math.ceil((a.morte + KC_DEPOIS - t)/1000) + 's'; ui.mira.style.display = luneta ? 'none' : 'block';
+  const ui = kcTela(); ui.conta.textContent = Math.ceil((normal + (a.morte + KC_DEPOIS - lenta)/KC_VEL - passou)/1000) + 's'; ui.mira.style.display = luneta ? 'none' : 'block';
   scopeEl.style.display = luneta && k.vivo ? 'block' : 'none'; $('dead').style.display = 'none';
   return true;
 }
