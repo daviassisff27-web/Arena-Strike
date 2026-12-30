@@ -1,25 +1,31 @@
 // FAVELA 2.0. Carregado com "node -r ./favela.js": acrescenta o mapa sem mexer nos outros.
 function planta(){
-  let s=20261231;const rnd=()=>(s=(s*48271)%2147483647)/2147483647,W=39,HM=20,H=41;
+  let s=20261231;const rnd=()=>(s=(s*48271)%2147483647)/2147483647,W=79,HM=40,H=81;
   const g=Array.from({length:HM},(_,r)=>Array.from({length:W},(_,c)=>!r||!c||c===W-1?'#':'.'));
-  const casas=[],escadas=[];
-  const colunas=[[3,6],[8,11],[13,17],[21,25],[27,30],[32,35]],linhas=[[3,6],[8,11],[14,16],[18,19]];
+  const casas=[],escadas=[],quadras=[],ruas=[2];
+  // colunas de quarteirões, com avenida larga no meio
+  const colunas=[[3,7],[10,14],[17,20],[23,27],[30,35],[43,48],[51,55],[58,61],[64,68],[71,75]];
+  for(const [,c1] of colunas)ruas.push(c1+1);
+  const linhas=[[3,5],[7,9],[12,15],[17,19],[22,24],[26,28],[31,33],[35,37]];
   linhas.forEach(([r0,r1],li)=>colunas.forEach(([c0,c1],ci)=>{
-    if(li===1&&ci===2)return; // quadra de futebol
-    let c=c0;while(c<=c1){const sobra=c1-c+1,w=sobra<=3?sobra:2;
-      const h=li===2&&rnd()<.25?3:[3,3,5.4,5.4,7.8][rnd()*5|0];
-      casas.push({c,r:r0,w,h:r1-r0+1,alt:h,cor:rnd()*12|0,tij:rnd()<.38,loja:rnd()<.22?rnd()*6|0:-1});
+    if((li===2&&ci===1)||(li===6&&ci===7)){quadras.push([(c0+c1)/2,(r0+r1)/2]);return} // quadras de futebol
+    const morro=Math.abs((c0+c1)/2-39)/39;   // nas laterais o morro sobe
+    let c=c0;while(c<=c1){const sobra=c1-c+1,w=sobra<=3?sobra:2,baixa=rnd()<.3;
+      const h=baixa?3:[3,5.4,5.4,7.8][rnd()*3|0]+(morro>.55&&rnd()<.6?2.6:0);
+      casas.push({c,r:r0,w,h:r1-r0+1,alt:h,cor:rnd()*12|0,tij:rnd()<.38,loja:rnd()<.16?rnd()*6|0:-1});
       c+=w;if(c<c1-1&&rnd()<.3)c++} // beco
   }));
   for(const o of casas)for(let y=o.r;y<o.r+o.h;y++)for(let x=o.c;x<o.c+o.w;x++)g[y][x]='#';
-  // escadarias: dois degraus-rampa na rua larga, encostados numa casa baixa (sobe para a laje)
-  for(const o of casas){if(o.alt!==3||o.w<2)continue;const r=o.r===3?2:o.r===14?13:-1;if(r<0||escadas.length>=12)continue;escadas.push({c:o.c,r,dir:1})}
-  for(const [c,r] of[[5,2],[11,7],[24,7],[33,12],[2,10],[36,16],[19,5],[19,11],[15,9],[10,17],[28,17],[22,1],[16,1]])if(g[r][c]==='.'&&!escadas.some(e=>e.r===r&&(c===e.c||c===e.c+1)))g[r][c]='C';
-  for(const c of[3,9,15,23,29,35])g[1][c]='A';
-  g[1][37]='H';g[13][1]='H';
-  const meio=Array.from({length:W},(_,c)=>!c||c===W-1?'#':'.');for(const c of[5,10,16,22,28,33])meio[c]='C';
+  // escadarias nas ruas de duas faixas, para subir nas lajes
+  for(const o of casas)if(o.alt===3&&o.w>=2&&[12,22,31].includes(o.r))escadas.push({c:o.c,r:o.r-1,dir:1});
+  // caixas d'água no chão só em espaço aberto, para não fechar passagem
+  const aberto=(c,r)=>[-1,0,1].every(a=>[-1,0,1].every(b=>g[r+a]?.[c+b]==='.'));
+  for(let n=0,t=0;n<70&&t<4000;t++){const c=2+rnd()*(W-4)|0,r=2+rnd()*(HM-4)|0;if(aberto(c,r)&&!escadas.some(e=>Math.abs(e.r-r)<2&&c>e.c-2&&c<e.c+3)){g[r][c]='C';n++}}
+  for(const c of[9,22,37,41,57,70])g[1][c]='A';
+  g[1][76]='H';g[20][1]='H';g[20][39]='H';
+  const meio=Array.from({length:W},(_,c)=>!c||c===W-1?'#':'.');for(const c of[5,16,29,39,50,62,73])meio[c]='C';
   g.push(meio);
-  return {W,H,grade:g.map(l=>l.join('')),casas,escadas};
+  return {W,H,grade:g.map(l=>l.join('')),casas,escadas,quadras,ruas};
 }
 function cliente(P){
 const ID=HALF_MAPS.length;HALF_MAPS.push(P.grade);MAP_NAMES[ID]='Favela 2.0';
@@ -80,13 +86,13 @@ function montar(floor){
   MAP.forEach((l,r)=>[...l].forEach((t,c)=>{if(t==='C'){poe('caixa',wx(c),.62,wz(r),1.55,1.25,1.55,{geo:cil,cor:(c+r)%2?0xffffff:0xffc080,tiro:true});poe('ferro',wx(c),1.27,wz(r),1,.05,1,{geo:cil})}
     else if(t==='#'&&(!c||!r||c===W-1||r===H-1))poe('tijolo',wx(c),2.3,wz(r),S,4.6,S,{tiro:true})}));
   // postes, fiação e bandeiras
-  const fios=[];for(const c of[2,7,12,20,26,31,36])for(let r=3;r<H-2;r+=6){const x=wx(c)+1,z=wz(r)+1;poe('concreto',x,3.3,z,.18,6.6,.18,{geo:cil,tiro:true});poe('ferro',x,6.3,z,1.1,.07,.07);poe('luz',x+.45,6.15,z,.3,.14,.2,{longe:true});
+  const fios=[];for(const c of P.ruas)for(let r=3;r<H-2;r+=6){const x=wx(c)+1,z=wz(r)+1;poe('concreto',x,3.3,z,.18,6.6,.18,{geo:cil,tiro:true});poe('ferro',x,6.3,z,1.1,.07,.07);poe('luz',x+.45,6.15,z,.3,.14,.2,{longe:true});
     if(r+6<H-2)for(const d of[-.45,0,.45]){let px=x+d,py=6.35,pz=z;for(let k=1;k<=6;k++){const nz=z+k*6*S/6,ny=6.35-Math.sin(k/6*Math.PI)*(.6+Math.abs(d));fios.push(px,py,pz,x+d,ny,nz);py=ny;pz=nz}}}
   const gf=new THREE.BufferGeometry();gf.setAttribute('position',new THREE.Float32BufferAttribute(fios,3));const lf=new THREE.LineSegments(gf,new THREE.LineBasicMaterial({color:0x15181c}));w.add(lf);
   const flag=tex('brasil',256,180,g=>{g.fillStyle='#0a9b45';g.fillRect(0,0,256,180);g.fillStyle='#ffd21f';g.beginPath();g.moveTo(20,90);g.lineTo(128,18);g.lineTo(236,90);g.lineTo(128,162);g.fill();g.fillStyle='#15317e';g.beginPath();g.arc(128,90,42,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=7;g.beginPath();g.arc(128,150,72,-2.15,-.98);g.stroke()});
   for(const [x,z,ry] of[[-LX+S+.06,0,Math.PI/2],[LX-S-.06,0,-Math.PI/2],[0,-LZ+S+.06,0]])plano(flag,x,3,z,4.6,3.2,ry);
   // quadras de futebol
-  for(const s of[1,-1]){const x=wx(15)*1,z=wz(9.5),px=s>0?x:-x,pz=s>0?z:-z,q=plano(tex('quadra',320,256,g=>{g.fillStyle='#2f7a4a';g.fillRect(0,0,320,256);g.fillStyle='#c8892e';g.fillRect(0,0,70,256);g.fillRect(250,0,70,256);g.strokeStyle='#fff';g.lineWidth=5;g.strokeRect(8,8,304,240);g.beginPath();g.moveTo(160,8);g.lineTo(160,248);g.arc(160,128,42,Math.PI/2,Math.PI*2.5);g.stroke();g.strokeRect(8,68,52,120);g.strokeRect(260,68,52,120);sujeira(g,320,256,900)}),px,.015,pz,5*S,4*S,0);q.rotation.set(-Math.PI/2,0,0);
+  for(const [qc,qr,s] of P.quadras.flatMap(([c,r])=>[[c,r,1],[c,r,-1]])){const x=wx(qc),z=wz(qr),px=s>0?x:-x,pz=s>0?z:-z,q=plano(tex('quadra',320,256,g=>{g.fillStyle='#2f7a4a';g.fillRect(0,0,320,256);g.fillStyle='#c8892e';g.fillRect(0,0,70,256);g.fillRect(250,0,70,256);g.strokeStyle='#fff';g.lineWidth=5;g.strokeRect(8,8,304,240);g.beginPath();g.moveTo(160,8);g.lineTo(160,248);g.arc(160,128,42,Math.PI/2,Math.PI*2.5);g.stroke();g.strokeRect(8,68,52,120);g.strokeRect(260,68,52,120);sujeira(g,320,256,900)}),px,.015,pz,5*S,4*S,0);q.rotation.set(-Math.PI/2,0,0);
     for(const l of[-1,1]){const gx=px+l*(2.5*S-.25);for(const d of[-1.5,1.5])poe('moldura',gx,1.05,pz+d,.1,2.1,.1,{tiro:true});poe('moldura',gx,2.1,pz,.1,.1,3.1,{tiro:true})}}
   // palmeiras e canteiros junto ao muro
   for(let r=4;r<H-3;r+=5)for(const c of[1,W-2]){const x=wx(c)+(c===1?-.85:.85),z=wz(r);poe('madeira',x,2.6,z,.24,5.2,.24,{geo:cil,tiro:true});for(let k=0;k<6;k++){const a=k*1.05;poe('verde',x+Math.cos(a)*.9,5.1,z+Math.sin(a)*.9,1.9,.12,.45,{ry:-a,rz:-.25})}poe('verde',x,.3,z+1,.8,.7,.8,{geo:bola})}
@@ -100,10 +106,10 @@ function montar(floor){
     m.geometry.boundingSphere=new THREE.Sphere(new THREE.Vector3(l.sx,0,l.sz),raio);
     const intern=m.raycast;m.raycast=function(rc,out){const s=this.geometry.boundingSphere;this.geometry.boundingSphere=null;intern.call(this,rc,out);this.geometry.boundingSphere=s};
      m.frustumCulled=true;m.matrixWorld.identity();m.castShadow=m.receiveShadow=alta;w.add(m);if(l.tiro)solids.push(m);if(l.longe)detalhes.push([m,l.sx,l.sz])}
-  const longe=alta?62:42,lod=()=>{if(world!==w)return;for(const [m,x,z] of detalhes)m.visible=Math.hypot(x-rig.position.x,z-rig.position.z)<longe;setTimeout(lod,300)};lod();
+  let sx=1e9,sz=1e9;const longe=alta?62:42,lod=()=>{if(world!==w)return;const p=rig.position;if(alta&&Math.hypot(p.x-sx,p.z-sz)>10){sx=p.x;sz=p.z;sun.position.set(sx+8,17,sz+10);sun.target.position.set(sx,0,sz);sun.target.updateMatrixWorld();renderer.shadowMap.needsUpdate=true}for(const [m,x,z] of detalhes)m.visible=Math.hypot(x-rig.position.x,z-rig.position.z)<longe;setTimeout(lod,300)};lod();
 }
 const novo=mapaNovo;mapaNovo=function(k,floor){if(k+6===ID)return montar(floor);return novo.apply(this,arguments)};
-const construir=buildWorld;buildWorld=function(...a){const r=construir.apply(this,a);
+const construir=buildWorld;buildWorld=function(...a){sun.target.position.set(0,0,0);sun.target.updateMatrixWorld();const r=construir.apply(this,a);
   // degraus marcados depois de montar: os bots desviam e o jogador sobe
   if(mapId===ID){const m=MAP.map(l=>[...l]);for(const e of escadas){m[e.r][e.c]='u';m[e.r][e.c+1]='u'}MAP=m.map(l=>l.join(''))}return r};
 const lista=document.querySelector('.seg.maps');
