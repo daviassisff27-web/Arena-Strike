@@ -1843,6 +1843,7 @@ function stopVoice(v) {
 const ui_ = (kind, vol=.7) => play(kind, vol, 0, 0, { to:'ui' });
 // som com origem no mapa: distância, lado e parede
 function playAt(kind, p, vol, max=45) {
+  if (kc && kc.ativo && kc.ativo.quadros) return;
   const dx = p.x - rig.position.x, dz = p.z - rig.position.z, d = Math.hypot(dx,dz);
   if (d > max) return;
   const wall = !canSee(rig.position, p);
@@ -1871,6 +1872,7 @@ addEventListener('click', e => {
 window.SFX = { play:(k, v) => ui_(k, v) };
 // gunshot from somewhere else: quieter and duller with distance, panned to the side it comes from
 function shotAt(kind, from) {
+  if (kc && kc.ativo && kc.ativo.quadros) return;
   const dx = from.x - rig.position.x, dz = from.z - rig.position.z, d = Math.hypot(dx,dz);
   const wall = !canSee(rig.position, from); // atrás de parede o som chega abafado
   play(kind, clamp(.6 - d*.022, .08, .6) * (wall ? .7 : 1), d > .5 ? clamp((dx*Math.cos(yaw) - dz*Math.sin(yaw))/d, -.85, .85) : 0, Math.max(700, 9000 - d*330) * (wall ? .22 : 1));
@@ -2135,6 +2137,7 @@ function updateBots(dt, now) {
     b.shots++; b.ammo--;
     b.next = now + (b.gun === 'awm' ? 1700 : b.gun === 'doze' ? 950 : auto && b.shots % 4 ? 130 : lv.gap*.7 + Math.random()*400);
     b.lastFire = now; shootAnim(b.mesh);
+    kcTiro('b:' + b.name, V(b.pos.x, 1.45+b.jy, b.pos.z), V(target.pos.x, target.player ? target.pos.y-.35 : 1.2, target.pos.z), b.gun);
     tracer(V(b.pos.x, 1.2+b.jy, b.pos.z), V(target.pos.x, target.player ? target.pos.y-.35 : 1.2, target.pos.z));
     shotAt(b.gun, b.pos);
     const chance = Math.max(.15, .65 - td/45) * lv.aim * b.skill * Math.min(1, .45 + b.shots*.15) * (dir ? .85 : 1);
@@ -2146,6 +2149,7 @@ function updateBots(dt, now) {
 
 // ---------- me ----------
 function respawn() {
+  kcStop();
   const p = spawnPoint(me.team);
   rig.position.set(p.x, 1.65, p.z);
   yaw = me.team ? 0 : Math.PI; pitch = 0; vel.set(0,0,0); landT = airT = jumpAsk = tilt = 0;
@@ -2154,7 +2158,7 @@ function respawn() {
   crouch = false; $('crouchBtn').classList.remove('on'); jumpY = jumpV = slideT = 0; me.nades = NADE_MAX; throwT = -1; throwArm.visible = false; endCook(); updateNadeHud();
   $('dead').style.display = 'none'; ui();
 }
-function hurtMe(dmg, by, killerPeer, byTeam) {
+function hurtMe(dmg, by, killerPeer, byTeam, via) {
   if (!me.alive || performance.now() < me.safeUntil || PW.god) return;
   me.hp = Math.max(0, me.hp - dmg);
   if (+cfg.fx) navigator.vibrate?.(35);
@@ -2164,6 +2168,7 @@ function hurtMe(dmg, by, killerPeer, byTeam) {
   if (!me.hp) {
     me.alive = false; me.d++; career.d++; streak = 0; save(); me.respawnAt = performance.now() + 3000; healAt = 0; setAim(false); firing = false;
     $('deadBy').textContent = 'Eliminado por ' + by; $('dead').style.display = 'flex';
+    kcMorte(by, killerPeer, via, byTeam);
     if (killerPeer) send('kill', { killer:killerPeer, kn:by, vn:me.name });
     else { botScore[byTeam]++; botKill(by); feed(by + ' eliminou você'); if (matched?.mix && !matched.host) send('kill', { killer:null, kn:by, vn:me.name, bt:byTeam }); }
   }
@@ -2205,6 +2210,7 @@ function fire(now) {
     if (bot || peer) impact(end, true);
   }
   tracer(origin.clone().add(V(0,-.12,0)).addScaledVector(dir, .8), end);
+  kcTiro('me', origin, end, me.gun);
   send('shoot', { from:origin.toArray(), to:end.toArray(), g:me.gun });
 }
 
@@ -2297,6 +2303,7 @@ function blast(w, origin, dir) {
     } else { landed = true; send('hit', { target:t.peer, dmg:Math.min(100, dmg), gun:'doze' }); popDamage(t.at, Math.min(100, dmg), false, t.head); }
   });
   if (landed) career.hits++;
+  kcTiro('me', origin, mid, 'doze');
   send('shoot', { from:origin.toArray(), to:mid.toArray(), g:'doze' });
 }
 
@@ -2430,7 +2437,7 @@ function explode(n) {
     if (f.bot) {
       const dealt = hurtBot(f.bot, dmg, n.by, n.team);
       if (n.mine && dealt) { career.hits++; popDamage(V(f.pos.x, f.y+1.5, f.pos.z), dealt, !f.bot.alive, false); if (!f.bot.alive) { me.k++; ui(); killNotice(f.bot.name); } }
-    } else if (f.self) hurtMe(dmg, f.own ? 'sua própria granada' : n.by, null, f.own ? 1 - me.team : n.team);
+    } else if (f.self) hurtMe(dmg, f.own ? 'sua própria granada' : n.by, null, f.own ? 1 - me.team : n.team, 'nade');
     else if (n.mine) { send('hit', { target:f.peer, dmg:Math.min(100, dmg), gun:'nade' }); popDamage(V(f.pos.x, f.y+1.5, f.pos.z), Math.min(100, dmg), false, false); }
     else send('bhit', { target:f.peer, dmg:Math.min(100, dmg), by:n.by, t:n.team, n:1 });
   });
@@ -2721,7 +2728,7 @@ async function roomName(code, pass, map) {
 function presence() {
   if (!room || !inGame) return;
   room.presence({ n:me.name, tm:me.team, x:+rig.position.x.toFixed(2), y:+jumpY.toFixed(2), z:+rig.position.z.toFixed(2),
-    yaw:+yaw.toFixed(2), hp:Math.ceil(me.hp), al:me.alive, cr:crouch, sl:slideT > 0, k:me.k, rd:round, ch:+cfg.ch, s:+cfg.sk, g:me.gun, am:aiming, rl:!!me.reloadAt,
+    yaw:+yaw.toFixed(2), pt:+pitch.toFixed(2), hp:Math.ceil(me.hp), al:me.alive, cr:crouch, sl:slideT > 0, k:me.k, rd:round, ch:+cfg.ch, s:+cfg.sk, g:me.gun, am:aiming, rl:!!me.reloadAt,
     tl:netEnd ? Math.ceil((netEnd - performance.now())/1000) : 0, ag:Math.round((performance.now() - joinedAt)/1000) }).catch(() => {});
 }
 function send(topic, data) {
@@ -2754,7 +2761,7 @@ function upsertPeer(id, s) {
     if (Math.abs(netEnd - now - tl*1000) > 1500) netEnd = now + tl*1000;
   }
   p.tl = tl;
-  setHeld(p.mesh, String(s.g), num(s.s)); p.am = !!s.am; p.rl = !!s.rl;
+  setHeld(p.mesh, String(s.g), num(s.s)); p.am = !!s.am; p.rl = !!s.rl; p.pt = clamp(num(s.pt), -1.4, 1.4);
 }
 var PW = {}; const PWP = new Map();
 function marker(mesh, on) {
@@ -2817,12 +2824,12 @@ function bind(r) {
     const d = m.data, p = peers.get(m.peer);
     if (m.sameTab || !d || !Array.isArray(d.from) || !Array.isArray(d.to)) return;
     tracer(V(...d.from).add(V(0,-.3,0)), V(...d.to));
-    if (p) { p.lastFire = performance.now(); shootAnim(p.mesh); shotAt(Object.keys(SHOTS).includes(d.g) ? d.g : 'scar', p.pos); }
+    if (p) { p.lastFire = performance.now(); shootAnim(p.mesh); shotAt(Object.keys(SHOTS).includes(d.g) ? d.g : 'scar', p.pos); kcTiro('p:' + m.peer, V(...d.from.slice(0,3).map(x => num(x))), V(...d.to.slice(0,3).map(x => num(x))), GUNS[d.g] ? d.g : 'scar'); }
   });
   r.on('hit', m => {
     const d = m.data, p = peers.get(m.peer);
     if (m.sameTab || !d || d.target !== myPeer || !p || p.team === me.team) return;
-    hurtMe(clamp(num(d.dmg),0, d.gun === 'doze' || d.gun === 'nade' ? 100 : 68), p.name, m.peer, p.team);
+    hurtMe(clamp(num(d.dmg),0, d.gun === 'doze' || d.gun === 'nade' ? 100 : 68), p.name, m.peer, p.team, d.gun === 'nade' ? 'nade' : undefined);
   });
   r.on('bots', m => { const d = m.data; if (m.sameTab || !matched?.mix || matched.host || !d) return; botSeen = performance.now(); matched.hostPeer = m.peer; botScore = d.s.slice(0,2);
     d.a.forEach(([x,z,ry,hp,al,k,dd], i) => { const b = actors[i]; if (!b) return; const to = V(x,0,z); b.mv = b.to && b.to.distanceTo(to) > .05; if (!b.to || !b.alive) b.pos.copy(to); b.to = to; b.mesh.rotation.y = ry; if (b.hp !== hp) b.tag.userData.draw(hp); b.hp = hp; b.alive = !!al; b.k = k; b.d = dd; }); ui(); });
@@ -2979,6 +2986,7 @@ $('resume').addEventListener('click', () => $('menu').style.display = 'none');
 $('quit').addEventListener('click', () => {
   
   fair = false;
+  kcStop();
   inGame = false; firing = false; micOff(); room?.leave().catch(() => {}); room = null; online = false;
   [...peers.keys()].forEach(dropPeer); clearBots();
   ['menu','dead','hud','banner'].forEach(i => $(i).style.display = 'none');
@@ -3362,7 +3370,7 @@ async function checkElite() {
   rk();
 }
 $('rankBtn').addEventListener('click', async () => { await checkElite(); showRank(); });
-roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v34' : 'Online indisponível neste acesso. Use o treino com bots.');
+roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v37' : 'Online indisponível neste acesso. Use o treino com bots.');
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
   clearNades(); fxReset(); walked.clear();
@@ -3727,7 +3735,7 @@ function elimTick(now) {   // sem reaparecer até a rodada acabar; na sala, o cr
   if (!me.alive) dead[me.team]++;
   if (dom.net) peers.forEach(p => { if (!p.alive) dead[p.team]++; });
   if (now > (dom.grace || 0) && (!alive[0] || !alive[1]) && !dom.endAt) dom.endAt = now + 1500;
-  if (now > (dom.grace || 0) && ((dom.endAt && now > dom.endAt) || !dom.left)) {
+  if (now > (dom.grace || 0) && ((dom.endAt && now > dom.endAt && (dom.net || !kcBusy())) || !dom.left)) {
     dom.endAt = 0;
     if (alive[0] !== alive[1]) dom.wins[alive[0] > alive[1] ? 0 : 1]++;
     dom.round = (dom.round || 0) + 1; dom.grace = now + (dom.net ? 4000 : 500);
@@ -3970,7 +3978,7 @@ function showResults(a, b) {
   document.body.appendChild(box);
   me.safeUntil = performance.now() + 60000;
 }
-function endMatch(a, b, now) {
+function endMatch(a, b, now) { kcStop();
   showResults(a, b);
   const rankedMatch = !!matched && (fair || !!matched.bot);
   if (matched && fair && a !== b && room) NET.result(room, a, b, me.k, me.d);
@@ -4161,16 +4169,211 @@ function step(dt, now) {
 
   updateBots(dt, now);
   updatePeers(dt); powersTick();
+  kcRecord(now);
   drawMini(now);
   updateTracers(dt);
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v34' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v37' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function applyPerf() {
   if (world?.userData.dust) world.userData.dust.visible = perf < 2;
   blobShadows.visible = perf < 2;
   scene.fog.far = +cfg.dist * (perf >= 3 ? .75 : 1);
 }
+// ---------- KILLCAM: repete os últimos segundos pela visão de quem eliminou ----------
+// Só lê a partida: a reprodução usa cópias dos personagens e uma câmera própria.
+var KC_ANTES = 3200, KC_DEPOIS = 600, KC_ESPERA = 900;
+var kc = { frames:[], tiros:[], rec:0, ativo:null };
+var KC_NOMES = { nade:'Granada' };
+
+function kcLista() {
+  const l = [{ id:'me', o:null, nome:me.name, time:me.team, x:rig.position.x, y:jumpY, z:rig.position.z, r:yaw + Math.PI, p:pitch,
+    vivo:me.alive, cr:crouch, sl:slideT > 0, am:aiming, rl:!!me.reloadAt, gun:me.gun, sk:+cfg.sk, look:+cfg.ch }];
+  if (me.alive) kc.eu = l[0]; else if (kc.eu) l[0] = Object.assign({}, kc.eu, { vivo:false });   // depois de morrer meu boneco fica onde caiu
+  const de = (id, o, nome, p, cr, sl, am, rl) => { const u = o.mesh.userData, m = o.mesh.position;
+    l.push({ id, o, nome, time:o.team, x:m.x, y:m.y, z:m.z, r:o.mesh.rotation.y, p, vivo:o.alive, cr, sl, am, rl, gun:u.gun || o.gun || 'scar', sk:u.sk || 0, look:CHARS.indexOf(u.C) }); };
+  actors.forEach(b => de('b:' + b.name, b, b.name, 0, !!b.crouch, false, false, performance.now() < b.reloadUntil));
+  peers.forEach((o, id) => de('p:' + id, o, o.name, o.pt || 0, o.cr, o.sl, o.am, o.rl));
+  return l;
+}
+function kcRecord(now) {
+  if (!kc || now - kc.rec < 48 || (kc.ativo && kc.ativo.quadros)) return;
+  kc.rec = now;
+  kc.frames.push({ t:now, e:new Map(kcLista().map(e => { delete e.o; return [e.id, e]; })) });
+  while (kc.frames.length && now - kc.frames[0].t > 5000) kc.frames.shift();
+  while (kc.tiros.length && now - kc.tiros[0].t > 5000) kc.tiros.shift();
+}
+function kcTiro(id, from, to, gun) {
+  if (!kc) return;
+  kc.tiros.push({ t:performance.now(), id, from:[from.x, from.y, from.z], to:[to.x, to.y, to.z], gun });
+  if (kc.tiros.length > 200) kc.tiros.shift();
+}
+function kcMorte(by, killerPeer, via, byTeam) {
+  if (!kc || !inGame) return;
+  let id = killerPeer ? 'p:' + killerPeer : null;
+  if (!id) { const b = actors.find(a => a.name === by && a.team !== me.team); if (b) id = 'b:' + by; }
+  if (!id) return;   // granada própria ou autor desconhecido: sem killcam
+  const now = performance.now();
+  kc.rec = 0; kcRecord(now);
+  kc.ativo = { id, nome:by, via, morte:now, inicio:now + KC_ESPERA, quadros:null };
+  me.respawnAt = Math.max(me.respawnAt, now + KC_ESPERA + KC_ANTES + KC_DEPOIS + 100);
+}
+function kcBusy() { return !!(kc && kc.ativo); }
+
+var kcUI = null;
+function kcTela() {
+  if (kcUI) return kcUI;
+  const css = document.createElement('style');
+  css.textContent = `#kc{position:fixed;inset:0;z-index:60;display:none;touch-action:none;color:#fff;font:700 14px system-ui;text-shadow:0 1px 3px #000}
+#kc .barra{position:absolute;left:0;right:0;height:9vh;background:#000d;animation:kcb .35s ease-out}
+#kc .cima{top:0;display:flex;align-items:center;justify-content:center;gap:12px}#kc .baixo{bottom:0}
+#kc .selo{font:900 17px system-ui;letter-spacing:.18em}#kc .selo i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff3b30;margin-right:8px;animation:kcp 1s infinite}
+#kc .conta{font:900 17px system-ui;color:#ffd21f;min-width:3ch}
+#kc .quem{position:absolute;left:50%;bottom:11vh;transform:translateX(-50%);background:#0b1026e6;border-left:4px solid #ff3b30;border-radius:8px;padding:8px 18px;white-space:nowrap;animation:kcs .35s ease-out}
+#kc .quem b{font-size:19px;display:block}#kc .quem span{color:#ffd21f;font-size:13px}
+#kc button{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:11vh;padding:13px 20px;border:2px solid #fff8;border-radius:10px;background:#000b;color:#fff;font:900 15px system-ui}
+#kc .mira{position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px;background:linear-gradient(#fff,#fff) center/2px 16px no-repeat,linear-gradient(#fff,#fff) center/16px 2px no-repeat}
+#kc .preto{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .22s}
+body.kcam #hud>*:not(#feed):not(#scope){visibility:hidden}
+body.kcam>*:not(#view):not(#hud):not(#kc):not(#banner){visibility:hidden!important}
+@keyframes kcb{from{height:0}}@keyframes kcs{from{opacity:0;transform:translate(-50%,14px)}}@keyframes kcp{50%{opacity:.25}}`;
+  document.head.appendChild(css);
+  const el = document.createElement('div'); el.id = 'kc';
+  el.innerHTML = '<div class="barra cima"><span class="selo"><i></i>KILLCAM</span><span class="conta"></span></div><div class="barra baixo"></div><div class="mira"></div><div class="quem">Eliminado por<b></b><span></span></div><button type="button">PULAR ▶▶</button><div class="preto"></div>';
+  document.body.appendChild(el);
+  el.querySelector('button').addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); kcPular(); });
+  return (kcUI = { el, conta:el.querySelector('.conta'), nome:el.querySelector('.quem b'), arma:el.querySelector('.quem span'), mira:el.querySelector('.mira'), preto:el.querySelector('.preto') });
+}
+function kcPular() {
+  const morte = kc.ativo ? kc.ativo.morte : 0;
+  // o tempo mínimo para voltar continua o mesmo de antes (3 s depois de morrer)
+  if (!me.alive && me.respawnAt < 1e11) me.respawnAt = Math.max(performance.now(), morte + 3000);
+  kcStop();
+}
+function kcStop() {
+  if (!kc) return;
+  const a = kc.ativo; kc.ativo = null;
+  if (a && a.ghosts) a.ghosts.forEach(g => dropMesh(g.mesh));
+  if (a && a.quadros) { kc.frames.length = 0; kc.tiros.length = 0; scopeEl.style.display = 'none'; }
+  if (kcUI) { kcUI.el.style.display = 'none'; kcUI.preto.style.opacity = 0; }
+  document.body.classList.remove('kcam');
+  espLayer.style.display = '';
+}
+
+function kcComeca(a, now) {
+  a.quadros = kc.frames.filter(f => f.t >= a.morte - KC_ANTES - 100);
+  a.tiros = kc.tiros.filter(s => s.t >= a.morte - KC_ANTES && s.t <= a.morte + KC_DEPOIS);
+  if (a.quadros.length < 2 || !a.quadros.some(f => f.e.has(a.id))) return kcStop();
+  // o tiro final às vezes chega da rede sem o aviso de disparo: registra a direção do acerto
+  const ult = a.quadros.reduce((r, f) => f.t <= a.morte ? f : r, a.quadros[0]), k = ult.e.get(a.id), v = ult.e.get('me');
+  if (k && v && a.via !== 'nade' && !a.tiros.some(s => s.id === a.id && Math.abs(s.t - a.morte) < 250))
+    a.tiros.push({ t:a.morte, id:a.id, from:[k.x, k.y + 1.5, k.z], to:[v.x, v.y + 1.2, v.z], gun:k.gun });
+  a.ghosts = new Map();
+  a.quadros.forEach(f => f.e.forEach((e, id) => {
+    if (a.ghosts.has(id)) return;
+    const mesh = makeAvatar(e.time, e.look, e.gun, e.sk); mesh.visible = false;
+    a.ghosts.set(id, { mesh, x:e.x, z:e.z });
+  }));
+  a.t0 = Math.max(a.morte - KC_ANTES, a.quadros.find(f => f.e.has(a.id)).t);   // quem acabou de chegar tem menos histórico
+  a.real = now; a.visto = a.t0;
+  const linha = new THREE.BufferGeometry(); linha.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+  a.linha = a.linha || new THREE.Line(linha, new THREE.LineBasicMaterial({ color:0xffe08a }));
+  const ui = kcTela(), gun = a.via === 'nade' ? 'nade' : (k ? k.gun : 'scar');
+  ui.el.style.display = 'block'; ui.nome.textContent = a.nome; ui.arma.textContent = KC_NOMES[gun] || (GUNS[gun] && GUNS[gun].name) || gun;
+  ui.preto.style.transition = 'none'; ui.preto.style.opacity = 1; void ui.preto.offsetWidth; ui.preto.style.transition = ''; ui.preto.style.opacity = 0;
+  document.body.classList.add('kcam'); $('dead').style.display = 'none'; espLayer.style.display = 'none';
+}
+const kcEntre = (a, b, k) => a + (b - a)*k;
+const kcAngulo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a))*k;
+function kcEstado(q, t) {
+  let i = 0; while (i < q.length - 2 && q[i+1].t <= t) i++;
+  const A = q[i], B = q[i+1], k = clamp((t - A.t)/Math.max(1, B.t - A.t), 0, 1), out = new Map();
+  A.e.forEach((e, id) => { const n = B.e.get(id) || e, pulo = Math.hypot(n.x - e.x, n.z - e.z) > 3, u = pulo ? 0 : k;
+    out.set(id, Object.assign({}, e, { x:kcEntre(e.x, n.x, u), y:kcEntre(e.y, n.y, u), z:kcEntre(e.z, n.z, u), r:kcAngulo(e.r, n.r, u), p:kcEntre(e.p, n.p, u) })); });
+  return out;
+}
+var kcCam = null;
+function kcRender(dt, now) {
+  const a = kc && kc.ativo;
+  if (!a) return false;
+  if (me.alive || !inGame) { kcStop(); return false; }
+  if (now < a.inicio) return false;
+  if (!a.quadros) { kcComeca(a, now); if (!kc.ativo) return false; }
+  const t = a.t0 + (now - a.real);
+  if (t > a.morte + KC_DEPOIS) { kcStop(); return false; }
+  const est = kcEstado(a.quadros, t), k = est.get(a.id);
+  if (!k) { kcStop(); return false; }
+  if (t >= a.morte && est.has('me')) est.get('me').vivo = false;
+
+  // esconde a partida ao vivo só durante este desenho
+  const guardado = [], esconde = o => { if (o) { guardado.push([o, o.visible]); o.visible = false; } };
+  actors.forEach(b => esconde(b.mesh)); peers.forEach(p => esconde(p.mesh)); nades.forEach(n => esconde(n.mesh)); esconde(blobShadows);
+
+  const novos = a.tiros.filter(s => s.t > a.visto && s.t <= t);
+  a.visto = t;
+  est.forEach((e, id) => {
+    const g = a.ghosts.get(id); if (!g) return;
+    const m = g.mesh, andou = Math.hypot(e.x - g.x, e.z - g.z); g.x = e.x; g.z = e.z;
+    scene.add(m); m.position.set(e.x, e.y, e.z); m.rotation.y = e.r;
+    if (m.userData.gun !== e.gun) setHeld(m, e.gun, e.sk);
+    animate3(m, dt, andou > .01, andou/Math.max(dt, .001) > 5 ? 7 : 4, e.cr, e.sl, e.vivo, e.am, e.rl);
+    if (id === a.id) m.visible = false;
+  });
+
+  // câmera nos olhos de quem eliminou; perto de um disparo, aponta exatamente para onde a bala foi
+  const olho = new THREE.Vector3(k.x, k.y + (k.sl ? .8 : k.cr ? 1.05 : 1.65), k.z);
+  let gy = k.r + Math.PI, gp = k.p;
+  const meus = a.tiros.filter(s => s.id === a.id);
+  let perto = null; meus.forEach(s => { if (!perto || Math.abs(s.t - t) < Math.abs(perto.t - t)) perto = s; });
+  if (perto) {
+    const peso = clamp(1 - (Math.abs(perto.t - t) - 80)/320, 0, 1);
+    const dx = perto.to[0] - olho.x, dy = perto.to[1] - olho.y, dz = perto.to[2] - olho.z;
+    gy = kcAngulo(gy, Math.atan2(-dx, -dz), peso); gp = kcEntre(gp, Math.atan2(dy, Math.hypot(dx, dz)), peso);
+  }
+  const arma = gunModels[k.gun] ? k.gun : 'scar', w = GUNS[arma] || GUNS.scar, mira = !!k.am;
+  a.fov = kcEntre(a.fov || 74, mira ? w.fov : 74, Math.min(1, dt*12));
+  kcCam = kcCam || new THREE.PerspectiveCamera();
+  kcCam.fov = a.fov; kcCam.aspect = camera.aspect; kcCam.near = camera.near; kcCam.far = camera.far; kcCam.updateProjectionMatrix();
+  kcCam.position.copy(olho); kcCam.rotation.order = 'YXZ'; kcCam.rotation.set(gp, gy, 0);
+
+  // disparos: som e rastro no momento certo
+  novos.forEach(s => {
+    if (s.id === a.id) { a.coice = 1; a.clarao = .05; play(s.gun, s.gun === 'doze' ? 1 : .8); }
+    else { const d = Math.hypot(s.from[0] - olho.x, s.from[2] - olho.z); play(s.gun, clamp(.45 - d*.016, .05, .45)); const g = a.ghosts.get(s.id); if (g) shootAnim(g.mesh); }
+    const p = a.linha.geometry.attributes.position;
+    const de = s.id === a.id ? new THREE.Vector3(.16, -.13, -.8).applyEuler(kcCam.rotation).add(olho) : new THREE.Vector3(s.from[0], s.from[1] - .15, s.from[2]);
+    p.setXYZ(0, de.x, de.y, de.z); p.setXYZ(1, s.to[0], s.to[1], s.to[2]); p.needsUpdate = true; a.rastro = .08;
+  });
+  a.rastro = (a.rastro || 0) - dt; a.linha.frustumCulled = false; a.linha.visible = a.rastro > 0; scene.add(a.linha);
+
+  // a arma dele na mão
+  a.coice = Math.max(0, (a.coice || 0) - dt*7); a.clarao = (a.clarao || 0) - dt;
+  const luneta = mira && ['awm','kar98k','barrett'].includes(arma);
+  Object.values(gunModels).forEach(esconde); esconde(muzzle); esconde(throwArm);
+  const m = gunModels[arma], tinta = [];
+  m.traverse(o => { if (o.userData.metal) { tinta.push([o, o.material]); paintSkin(o, k.sk); } });
+  const pos = m.position.clone(), rot = m.rotation.clone(), lift = m.userData.lift || 0;
+  m.visible = !luneta && k.vivo;
+  if (mira) m.position.set(0, -(m.userData.sightY + .06), -.5 + a.coice*.04);
+  else m.position.set(.2, -(.2 - lift) - (k.rl ? .09 : 0), -.55 + a.coice*.05);
+  m.rotation.set(a.coice*(mira ? .02 : .07), mira ? 0 : .05, k.rl ? -.45 : 0);
+  if (a.clarao > 0 && m.visible) { muzzle.visible = true; muzzle.position.copy(m.position); muzzle.position.z -= MUZZLE_F[arma] || .6; muzzle.position.y += .006; }
+  const cena = vmScene.visible, fov = vmCam.fov; vmScene.visible = true; vmCam.fov = a.fov; vmCam.updateProjectionMatrix();
+
+  renderer.clear(); renderer.render(scene, kcCam); renderer.clearDepth(); renderer.render(vmScene, vmCam);
+
+  // devolve tudo como estava
+  m.position.copy(pos); m.rotation.copy(rot); tinta.forEach(([o, mat]) => o.material = mat);
+  guardado.reverse().forEach(([o, v]) => o.visible = v);
+  vmScene.visible = cena; vmCam.fov = fov; vmCam.updateProjectionMatrix();
+  a.ghosts.forEach(g => scene.remove(g.mesh)); scene.remove(a.linha);
+
+  const ui = kcTela(); ui.conta.textContent = Math.ceil((a.morte + KC_DEPOIS - t)/1000) + 's'; ui.mira.style.display = luneta ? 'none' : 'block';
+  scopeEl.style.display = luneta && k.vivo ? 'block' : 'none'; $('dead').style.display = 'none';
+  return true;
+}
+
+
 function loop() {
   requestAnimationFrame(loop);
   const now = performance.now();
@@ -4181,7 +4384,7 @@ function loop() {
   step(dt, now);
   updateNades(dt);
   updateFx(dt); updateLod();
-  if (!tpsRender(dt)) { renderer.clear(); renderer.render(scene, camera); espPass(); renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+  if (!kcRender(dt, now) && !tpsRender(dt)) { renderer.clear(); renderer.render(scene, camera); espPass(); renderer.clearDepth(); renderer.render(vmScene, vmCam); }
   frames++;
   if (now - fpsAt > 1000) { const fps = Math.round(frames*1000/(now-fpsAt)); $('fps').textContent = fps + ' FPS'; frames = 0; fpsAt = now;
     // lower the resolution a step when the phone cannot keep up
@@ -5075,7 +5278,7 @@ step=function(dt,now){
  const prev = step;
  step = function(dt, now) {
   prev(dt, now);
-  if (me.alive || PW.spec) { target = null; tag.style.display = 'none'; return; }
+  if (me.alive || PW.spec || kcBusy()) { target = null; tag.style.display = 'none'; return; }
   const list = near();
   if (skip) { target = list[(list.indexOf(target) + 1) % (list.length || 1)]; skip = false; }
   if (!list.includes(target)) target = list[0];
