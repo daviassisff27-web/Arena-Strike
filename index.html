@@ -363,13 +363,49 @@ const HALF_MAPS = [
   "#.........#",
   "#...#.#...#"]
 ];
+// ---------- EXPANSÃO: aumenta o terreno de cada mapa (o miolo original fica igual) ----------
+// Recebe a primeira metade. Anel novo: rua externa, prédios, galerias cobertas, túneis e passarelas com rampa.
+// P = passarela elevada, u/d = rampa que sobe para baixo/cima. O servidor (lagcomp.js) lê esta mesma função.
+function expandirMapa(half, id) {
+  const duelo = half[0].length < 15, n = duelo ? 1 : 2, W2 = half[0].length + n*2, H2 = half.length + n;
+  const g = Array.from({length:H2}, (_,r) => Array.from({length:W2}, (_,c) => !r || !c || c === W2-1 ? '#' : '.'));
+  const rects = [], tetos = [], rect = (c,r,w,h) => { rects.push([c,r,w,h]); for (let y=r;y<r+h;y++) for (let x=c;x<c+w;x++) g[y][x] = '#'; };
+  half.forEach((l,r) => [...l].forEach((t,c) => { if (r && c && c < l.length-1) g[r+n][c+n] = 'AH'.includes(t) ? '.' : t; }));
+  if (!duelo) {
+    // prédios onde era o muro antigo, com passagens entre eles
+    const L = 2 + (id % 2), vao = 2;
+    for (let c = 3 + id%3; c + L <= W2-3; c += L + vao) rect(c, 2, L, 1);
+    const fim = H2-3;   // linha onde começa a passarela
+    for (const [rua, muro] of [[1,2],[W2-2,W2-3]]) {
+      // galeria coberta com porta no meio (dá para entrar pelas pontas e pela porta)
+      rect(muro, 4, 1, 1); rect(muro, 6, 1, 1); tetos.push([Math.min(rua,muro), 4, 2, 3]);
+      g[5][rua] = 'H';
+      if (fim - 7 > 0) tetos.push([Math.min(rua,muro), 7, 2, fim-7]);   // túnel
+      g[fim][rua] = 'u'; g[fim+1][rua] = 'P'; g[fim+2][rua] = 'P';
+    }
+  }
+  // coberturas na rua de trás (só onde sobra caminho ao lado) e nascimentos espalhados
+  for (let c = 4; c < W2-4; c += 4) if (g[2][c] === '.' && g[2][c-1] === '.') g[1][c] = 'C';
+  const k = duelo ? 3 : 5, a = duelo ? 1 : 2, b = W2-1-a;
+  for (let i = 0; i < k; i++) { let c = Math.round(a + (b-a)*i/(k-1)); while (g[1][c] !== '.' && c < W2-2) c++; g[1][c] = 'A'; }
+  if (duelo) g[1][W2-2] = g[1][W2-2] === 'A' ? 'A' : 'H';
+  return { g: g.map(l => l.join('')), rects, tetos, n };
+}
+// ---------- fim da expansão ----------
+const EXPANSOES = {};
+function expansao(i) {
+  if (EXPANSOES[i]) return EXPANSOES[i];
+  const e = EXPANSOES[i] = expandirMapa(HALF_MAPS[i], i), t = THEMES[i];
+  if (t) THEMES[i] = { ...t, rects: t.rects.map(([c,r,w,h]) => [c+e.n, r+e.n, w, h]).concat(e.rects) };
+  return e;
+}
 const S = 2.4;
 let mapId = 0, MAP, W, H, spawns = [[],[]], medSpots = [];
 function loadMap(i) {
   mapId = i;
-  const half = HALF_MAPS[i];
+  const half = expansao(i).g;
   // the second half is the first one rotated 180 degrees, so both teams get the same map
-  const mirror = half.slice(0,-1).reverse().map(r => [...r].reverse().join('').replace(/A/g,'B'));
+  const mirror = half.slice(0,-1).reverse().map(r => [...r].reverse().join('').replace(/[Aud]/g, t => t === 'A' ? 'B' : t === 'u' ? 'd' : 'u'));
   MAP = half.concat(mirror); H = MAP.length; W = MAP[0].length;
   spawns = [[],[]]; medSpots = [];
   for (let r=0;r<H;r++) for (let c=0;c<W;c++) {
@@ -383,6 +419,12 @@ const wx = c => (c - (W-1)/2) * S, wz = r => (r - (H-1)/2) * S;
 const cellC = x => Math.round(x/S + (W-1)/2), cellR = z => Math.round(z/S + (H-1)/2);
 const tile = (c,r) => (r<0||r>=H||c<0||c>=W) ? '#' : MAP[r][c];
 const solid = (c,r) => tile(c,r) === '#' || tile(c,r) === 'C';
+// passarelas e rampas: altura do piso em cada ponto (só quem vem pela rampa sobe)
+const DECK = 1.4, alto = (c,r) => 'Pud'.includes(tile(c,r));
+function deckY(x, z, c, r) {
+  const t = tile(c,r); if (t === 'P') return DECK;
+  const k = clamp((z - wz(r))/S + .5, 0, 1); return DECK * (t === 'u' ? k : 1-k);
+}
 // cada construção tem altura: quem está acima (voando ou com super pulo) passa por cima e pisa no telhado
 let tops = []; // preenchido ao montar o mapa
 const COVER_H = { car:1.3, sand:1.2, stall:2.26, barrel:1.26 };
@@ -393,6 +435,7 @@ const eaveOf = (c,r) => onEdge(c,r) ? Infinity : tile(c,r) === 'C' ? coverH() : 
 // altura do chão sob os pés (0 = rua); só vale para quem já está acima da beirada
 function floorAt(x, z, y) {
   const c = cellC(x), r = cellR(z);
+  if (alto(c,r)) { const h = deckY(x,z,c,r); return y >= h - .35 ? h : 0; }
   if (!solid(c,r) || onEdge(c,r) || y < eaveOf(c,r) - .15) return 0;
   if (tile(c,r) === 'C') return Math.abs(x-wx(c)) > .8 || Math.abs(z-wz(r)) > .8 ? 0 : coverH();
   const b = houseAt(c,r);
@@ -401,7 +444,8 @@ function floorAt(x, z, y) {
 function collide(pos, rad, y=0) {
   const c0 = cellC(pos.x), r0 = cellR(pos.z);
   for (let r=r0-1;r<=r0+1;r++) for (let c=c0-1;c<=c0+1;c++) {
-    if (!solid(c,r) || y >= eaveOf(c,r) - .15) continue;
+    const deck = alto(c,r);
+    if (deck ? y >= deckY(pos.x, pos.z, c, r) - .35 : !solid(c,r) || y >= eaveOf(c,r) - .15) continue;
     const hw = tile(c,r) === 'C' ? 0.8 : S/2;
     const dx = pos.x - wx(c), dz = pos.z - wz(r);
     const nx = dx - clamp(dx,-hw,hw), nz = dz - clamp(dz,-hw,hw), d = Math.hypot(nx,nz);
@@ -428,7 +472,7 @@ function path(from, to) {
     if (c + r*W === goal) break;
     for (const [dc,dr] of [[1,0],[-1,0],[0,1],[0,-1]]) {
       const k = c+dc + (r+dr)*W;
-      if (solid(c+dc,r+dr) || prev.has(k)) continue;
+      if (solid(c+dc,r+dr) || alto(c+dc,r+dr) || prev.has(k)) continue;
       prev.set(k, c + r*W); q.push([c+dc,r+dr]);
     }
   }
@@ -713,7 +757,7 @@ function setLighting(shadows) {
   sun.castShadow = shadows;
   if (!shadows) return;
   const size = gfx === 'bonito' ? 2048 : 1024, cam = sun.shadow.camera;
-  cam.left = cam.bottom = -32; cam.right = cam.top = 32; cam.near = 1; cam.far = 60; cam.updateProjectionMatrix();
+  cam.left = cam.bottom = -38; cam.right = cam.top = 38; cam.near = 1; cam.far = 75; cam.updateProjectionMatrix();
   if (sun.shadow.map && sun.shadow.mapSize.x !== size) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   sun.shadow.mapSize.set(size, size); sun.shadow.bias = -.0006; sun.shadow.normalBias = .03;
   renderer.shadowMap.needsUpdate = true;
@@ -913,6 +957,7 @@ function buildWorld() {
     g.position.set(wx(c), .45, wz(r)); world.add(g);
     medkits.push({ mesh:g, back:0 });
   });
+  decorarExpansao(theme);
   // trees outside the arena, seen over the walls
   const tree = kit().cyl(.14,.24,3.2,0x6b4626,[0,1.6,0])
     .ball(1.15,0x2f8a26,[0,3.7,0],[1,.85,1],9).ball(.85,0x3da230,[.65,3.3,.25],[1,1,1],8)
@@ -941,6 +986,62 @@ function buildWorld() {
     o.position.set(x,0,z); o.rotation.y = rnd(0,6); o.scale.setScalar(rnd(.55,1.15)); o.updateMatrix(); tufts.setMatrixAt(n++, o.matrix);
   }
   tufts.frustumCulled = false; tufts.receiveShadow = steel; world.add(tufts);
+}
+
+// visual das áreas novas. Um bloco por quadrante: o que está fora da câmera não é desenhado (frustum culling)
+const ventoU = { value:0 };
+const matLuz = new THREE.MeshBasicMaterial({ color:0xffe3a0 });
+function decorarExpansao(theme) {
+  const e = expansao(mapId), q = +cfg.q;
+  const concreto = theme ? theme.edge : 0x6f8fb8, faixa = theme ? theme.sun : 0xffd21f, teto = theme ? theme.roofColor : 0x174a8f;
+  const kits = [0,1,2,3].map(kit), K = (x,z) => kits[(x > 0 ? 1 : 0) + (z > 0 ? 2 : 0)];
+  const luzes = [], plantas = [];
+  // passarelas e rampas (seguram bala: entram em "solids")
+  for (let r=1;r<H-1;r++) for (let c=1;c<W-1;c++) {
+    const t = MAP[r][c]; if (!alto(c,r)) continue;
+    const x = wx(c), z = wz(r), fora = c < W/2 ? -1 : 1;
+    if (t === 'P') {
+      K(x,z).box(S, DECK, S, concreto, [x, DECK/2, z]).box(S+.02, .08, S+.02, teto, [x, DECK-.035, z]);
+      K(x,z).box(.08, .5, S, teto, [x+fora*(S/2-.06), DECK+.25, z]).box(.04, .06, S, faixa, [x-fora*(S/2+.01), DECK-.2, z]);
+    } else for (let i=0;i<6;i++) {      // rampa em degraus finos
+      const k = (i+.5)/6, h = DECK * (t === 'u' ? k : 1-k), zz = z - S/2 + (i+.5)*S/6;
+      K(x,z).box(S, h, S/6+.01, concreto, [x, h/2, zz]).box(S, .04, .08, faixa, [x, h+.01, zz]);
+    }
+  }
+  // galerias e túneis cobertos (também na outra metade do mapa)
+  const tetos = e.tetos.concat(e.tetos.map(([c,r,w,h]) => [W-c-w, H-r-h, w, h]));
+  tetos.forEach(([c,r,w,h]) => {
+    const x = wx(c+(w-1)/2), z = wz(r+(h-1)/2), sx = w*S, sz = h*S;
+    K(x,z).box(sx, .22, sz, teto, [x, 3.15, z]);
+    for (const dz of [-1,1]) K(x,z).box(sx, .28, .28, concreto, [x, 2.92, z + dz*(sz/2-.14)]);
+    for (const dx of [-1,1]) for (const dz of [-1,1]) K(x,z).box(.18, 3.05, .18, concreto, [x+dx*(sx/2-.12), 1.52, z+dz*(sz/2-.12)]);
+    for (let l=0;l<h;l++) luzes.push([x, 3.02, wz(r+l), 1.1, .05, .22]);
+  });
+  // postes, canteiros e placas ao longo da rua nova
+  for (let r=1;r<H-1;r+=1) for (let c=1;c<W-1;c++) {
+    if (solid(c,r) || alto(c,r) || 'ABH'.includes(MAP[r][c])) continue;
+    const borda = c === 1 || c === W-2 || r === 1 || r === H-2; if (!borda || tetos.some(([a,b,w,h]) => c>=a && c<a+w && r>=b && r<b+h)) continue;
+    const x = wx(c) + (c === 1 ? -.95 : c === W-2 ? .95 : 0), z = wz(r) + (r === 1 ? -.95 : r === H-2 ? .95 : 0);
+    if ((c*7+r*3+mapId) % 4 === 0) { K(x,z).cyl(.06,.09,3.3,0x2b3038,[x,1.65,z],[0,0,0],[1,1,1],8); luzes.push([x, 3.38, z, .34, .2, .34]); }
+    else if (q > 1 && (c+r*5+mapId) % 3 === 0) { K(x,z).box(.62,.26,.62,concreto,[x,.13,z]); plantas.push([x,z]); }
+  }
+  kits.forEach(k => { if (!k.vazio?.()) { const m = k.mesh(skinMat); if (!m) return; m.castShadow = m.receiveShadow = !!theme; world.add(m); solids.push(m); } });
+  const o = new THREE.Object3D();
+  if (luzes.length) {
+    matLuz.color.set(faixa);
+    const l = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1), matLuz, luzes.length);
+    luzes.forEach(([x,y,z,sx,sy,sz],i) => { o.position.set(x,y,z); o.scale.set(sx,sy,sz); o.updateMatrix(); l.setMatrixAt(i, o.matrix); });
+    l.frustumCulled = false; world.add(l);
+  }
+  if (plantas.length) {   // arbustos balançando ao vento (animação na placa de vídeo)
+    const geo = new THREE.ConeGeometry(.34,.9,7,3); geo.translate(0,.7,0);
+    const mat = new THREE.MeshLambertMaterial({ color: theme ? 0x3f7a3a : 0x3da230 });
+    mat.onBeforeCompile = sh => { sh.uniforms.vento = ventoU; sh.vertexShader = 'uniform float vento;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n transformed.x += sin(vento*1.6 + instanceMatrix[3][0] + instanceMatrix[3][2]) * .14 * max(0., position.y - .25);'); };
+    const m = new THREE.InstancedMesh(geo, mat, plantas.length);
+    o.scale.set(1,1,1); plantas.forEach(([x,z],i) => { o.position.set(x,0,z); o.rotation.y = i; o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+    m.frustumCulled = false; m.onBeforeRender = () => ventoU.value = performance.now()/1000; world.add(m);
+  }
 }
 
 // cenário fora da arena: montanhas, torres, depósitos; poeira e fumaça em Alta/Ultra
@@ -2098,7 +2199,7 @@ function updateBots(dt, now) {
     if (!reloading && (b.ammo <= 0 || (!target && b.ammo < w.mag/2))) { b.reloadUntil = now + w.reload; b.ammo = w.mag; const d = Math.hypot(b.pos.x-rig.position.x, b.pos.z-rig.position.z); if (d < 14) playAt('magIn', b.pos, .6, 14); }
     if (b.hp < 100 && now - b.hurtAt > 6000) { const old = b.hp|0; b.hp = Math.min(100, b.hp + 10*dt); if ((b.hp|0) !== old) b.tag.userData.draw(b.hp|0); }
     // ferido: procura um lugar fora da visão do inimigo
-    if (target && b.hp < 40 && !b.cover) for (let i=0;i<25;i++) { const c = Math.random()*W|0, r = Math.random()*H|0, p = V(wx(c), 0, wz(r)); if (!solid(c,r) && dist(p) < 9 && !canSee(p, target.pos)) { b.cover = p; b.path = []; break; } }
+    if (target && b.hp < 40 && !b.cover) for (let i=0;i<25;i++) { const c = Math.random()*W|0, r = Math.random()*H|0, p = V(wx(c), 0, wz(r)); if (!solid(c,r) && !alto(c,r) && dist(p) < 9 && !canSee(p, target.pos)) { b.cover = p; b.path = []; break; } }
     if (b.cover && (dist(b.cover) < .7 || b.hp > 70)) b.cover = null;
     if (b.clue && dist(b.clue) < 1.5) b.clue = null;
     if (target) b.clue = V(target.pos.x, 0, target.pos.z);
@@ -2115,7 +2216,7 @@ function updateBots(dt, now) {
     else if (b.clue) goal = b.clue;
     else {
       // patrulha: cada um pega um caminho; às vezes vai atrás do inimigo mais próximo
-      if (!b.goal || dist(b.goal) < 1.2) { let c, r; do { c = Math.random()*W|0; r = Math.random()*H|0; } while (solid(c,r)); b.goal = near && Math.random() < .6 ? V(near.pos.x, 0, near.pos.z) : V(wx(c), 0, wz(r)); b.path = []; }
+      if (!b.goal || dist(b.goal) < 1.2) { let c, r; do { c = Math.random()*W|0; r = Math.random()*H|0; } while (solid(c,r) || alto(c,r)); b.goal = near && Math.random() < .6 ? V(near.pos.x, 0, near.pos.z) : V(wx(c), 0, wz(r)); b.path = []; }
       goal = b.goal;
     }
     if (goal) {
@@ -2515,6 +2616,7 @@ function updateNades(dt) {
       for (const k of ['x','z']) { // bate na parede e volta
         const old = p[k]; p[k] += n.v[k]*h;
         const c = cellC(p.x), r = cellR(p.z);
+        if (alto(c,r) && p.y < deckY(p.x,p.z,c,r) - .35) { p[k] = old; n.v[k] *= -.4; }
         if (solid(c,r) && p.y < eaveOf(c,r) - .15 && (tile(c,r) !== 'C' || (Math.abs(p.x-wx(c)) < .85 && Math.abs(p.z-wz(r)) < .85))) { p[k] = old; if (Math.abs(n.v[k]) > 3) playAt('bounce', p, .6, 35); n.v[k] *= -.4; }
       }
       p.y += n.v.y*h;

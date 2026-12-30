@@ -6,7 +6,10 @@ const S=2.4, INTERP=100, MAX_REWIND=250, SLACK=80, KEEP=1200;
 const RATE={scar:150,ump:105,deagle:420,doze:950,ak47:165};
 let MAPS=[];
 try{const h=fs.readFileSync(path.join(__dirname,'index.html'),'utf8'),a=h.indexOf('const HALF_MAPS = ['),b=h.indexOf('\n];',a);
-  MAPS=vm.runInNewContext(h.slice(h.indexOf('[',a),b+2)).map(half=>half.concat(half.slice(0,-1).reverse().map(r=>[...r].reverse().join(''))))}
+  // os mapas são ampliados pela mesma função usada no jogo
+  const fim=h.indexOf('// ---------- fim da expansão ----------',b),ex=h.indexOf('function expandirMapa',b);
+  const expandir=ex>0&&fim>ex?vm.runInNewContext('('+h.slice(ex,fim).trim()+')'):null;
+  MAPS=vm.runInNewContext(h.slice(h.indexOf('[',a),b+2)).map((m,i)=>{const half=expandir?expandir(m,i).g:m;return half.concat(half.slice(0,-1).reverse().map(r=>[...r].reverse().join('')))})}
 catch(e){console.error('lagcomp: sem mapas, paredes não serão conferidas',e.message)}
 const stats={ok:0,no:{}};
 const now=()=>Date.now();
