@@ -100,7 +100,8 @@ function tela(){
       if(!r.ok){if(id)aviso((await r.json()).error);return}
       dados=await r.json();
       const agora=dados.lista.filter(m=>m.feito>=m.meta).map(m=>m.id);
-      if(prontas)dados.lista.filter(m=>agora.includes(m.id)&&!prontas.includes(m.id)).forEach(m=>aviso('✅ Missão concluída: '+m.nome));
+      if(prontas)dados.lista.filter(m=>agora.includes(m.id)&&!prontas.includes(m.id)).forEach(m=>{aviso('✅ Missão concluída: '+m.nome);window.SFX?.play('mission')});
+      const nivel=+sessionStorage.getItem('arena_nivel')||0;if(nivel&&dados.nivel>nivel)window.SFX?.play('levelUp');sessionStorage.setItem('arena_nivel',dados.nivel);
       prontas=agora;if(id)aviso('Recompensa resgatada!');
       if(painel.style.display==='block')desenhar();
     }catch(e){if(id)aviso('Sem conexão. Tente de novo.')}

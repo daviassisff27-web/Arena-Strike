@@ -87,7 +87,7 @@ function connect(token){
     if(m.t==='pw')NET.onPower?.(m.pw);
     if(m.t==='tp')NET.onTp?.(m.x,m.z);
     if(m.t==='mute')drop(m.peer);
-    if(m.t==='ann')alert('📢 '+m.text);
+    if(m.t==='ann'){window.SFX?.play('notify');setTimeout(()=>alert('📢 '+m.text),300)}
     if(!R)return;
     if(m.t==='joined'){m.list.forEach(x=>R.others.set(x.peer,x.presence));if(m.map!=null)R.api.map=m.map;R.ok(R.api)}
     if(m.t==='map')R.maps?.[m.n]?.(m.map);
