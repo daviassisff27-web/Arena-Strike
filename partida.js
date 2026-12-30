@@ -23,10 +23,43 @@ Module.prototype._compile=function(s,file){
 };
 // ---- roda dentro do módulo do jogo ----
 function preparo(){
+  // M4A1 nova: [material, forma, medidas, y, z, inclinação, x]. b = caixa, c = tubo ao longo da arma
+  const M4=[
+   ['s','b',[.05,.06,.30],-.015,-.02],['s','b',[.046,.05,.21],-.062,.025],['s','b',[.05,.045,.085],-.085,-.055],
+   ['s','c',[.036,.25],-.025,-.29],['s','c',[.03,.02],-.024,-.165],['m','b',[.024,.012,.54],.022,-.13],
+   ...Array.from({length:17},(_,i)=>['m','b',[.028,.006,.012],.03,-.385+i*.031]),
+   ['m','b',[.03,.045,.035],-.012,-.43],['m','c',[.011,.20],-.022,-.51],['m','c',[.017,.05],-.022,-.625],
+   ['p','b',[.034,.055,.068],-.128,-.058,.08],['p','b',[.034,.055,.068],-.173,-.065,.18],['p','b',[.034,.055,.068],-.216,-.077,.3],['m','b',[.038,.012,.074],-.243,-.086,.3],
+   ['p','b',[.034,.115,.05],-.135,.14,-.3],['m','b',[.012,.007,.08],-.117,.075],['m','b',[.012,.035,.008],-.102,.036],['m','b',[.008,.03,.008],-.095,.082,-.25],
+   ['m','c',[.018,.16],-.022,.21],['s','b',[.044,.072,.11],-.04,.30],['p','b',[.05,.125,.025],-.058,.362],['s','b',[.03,.022,.10],-.082,.305,-.22],
+   ['m','b',[.058,.012,.022],.012,.132],['m','b',[.004,.022,.07],-.012,-.02,0,.026],['m','b',[.006,.012,.012],-.048,.07,0,.026],
+   // mira presa no trilho
+   ['m','b',[.032,.018,.055],.039,.02],['m','t',[.022,.0048],.069,.02],['m','b',[.008,.012,.014],.052,.02]
+  ];
+  function novaM4(){
+    const g=gunModels.m4a1;if(!g)return;
+    const ruido=document.createElement('canvas');ruido.width=ruido.height=64;const x2=ruido.getContext('2d');
+    for(let i=0;i<4096;i++){const v=165+Math.random()*90|0;x2.fillStyle='rgb('+v+','+v+','+v+')';x2.fillRect(i%64,i/64|0,1,1)}
+    const tex=new THREE.CanvasTexture(ruido);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+    const mat=(color,metalness,roughness)=>new THREE.MeshStandardMaterial({color,metalness,roughness,roughnessMap:tex,bumpMap:tex,bumpScale:.0012});
+    const mats={s:mat(0x343943,.55,.45),m:mat(0x15171b,.65,.38),p:mat(0x23252a,.1,.8)},lotes={};
+    for(const [mt,forma,d,y,z,rx=0,x=0] of M4){
+      let geo=forma==='b'?new THREE.BoxGeometry(...d):forma==='c'?new THREE.CylinderGeometry(d[0],d[0],d[1],12):new THREE.TorusGeometry(d[0],d[1],8,24);
+      if(forma==='c')geo.rotateX(Math.PI/2);if(rx)geo.rotateX(rx);geo.translate(x,y,z);geo=geo.toNonIndexed();
+      const l=lotes[mt]=lotes[mt]||{position:[],normal:[],uv:[]};for(const n in l)for(const v of geo.attributes[n].array)l[n].push(v);geo.dispose();
+    }
+    // tira só a arma antiga; os braços e as animações continuam
+    g.children.slice().forEach(o=>{if(o.name!=='arms')g.remove(o)});
+    for(const mt in lotes){const geo=new THREE.BufferGeometry();for(const [n,t] of [['position',3],['normal',3],['uv',2]])geo.setAttribute(n,new THREE.Float32BufferAttribute(lotes[mt][n],t));
+      const o=new THREE.Mesh(geo,mats[mt]);o.userData.metal=mt==='s';o.frustumCulled=false;o.castShadow=true;g.add(o)}
+    const ponto=new THREE.Mesh(new THREE.SphereGeometry(.0022,8,6),new THREE.MeshBasicMaterial({color:0xff2020}));ponto.position.set(0,.069,.02);ponto.frustumCulled=false;g.add(ponto);
+    g.userData.sightY=.069;
+    if(typeof gunBase==='object')delete gunBase.m4a1;
+  }
   let pp=null,ultimo=null,anel=null,aba='Fuzis',vaga=0,escolha=null,R=null;const fotos={};
   const css=document.createElement('style');
   css.textContent='body.prep #fireBtn,body.prep #fire2,body.prep #nadeBtn{display:none!important}#ppTopo{position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:40;text-align:center;font:italic 900 15px system-ui;color:#fff;text-shadow:0 2px 6px #000;pointer-events:none}#ppTopo b{display:block;font-size:40px;color:#ffc814}#ppBtn{position:fixed;right:10px;top:31%;z-index:41;padding:8px 12px;border:1px solid #ffc814;border-radius:8px;background:#0d0f16cc;color:#ffc814;font:900 12px system-ui}'
-  +'#ppArs{position:fixed;left:50%;top:6px;transform:translateX(-50%);width:min(640px,88vw);max-height:92vh;overflow:auto;touch-action:pan-y;z-index:60;background:#0e1016f5;border:2px solid #ffc814;border-radius:8px;color:#fff;font:700 12px system-ui;padding:8px}#ppArs .l{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:6px}#ppArs h3{flex:1;margin:0;color:#ffc814;font:italic 900 20px system-ui}#ppArs button{padding:7px 9px;border:1px solid #343a4d;border-radius:4px;background:#1a1e29;color:#fff;font:800 11px system-ui}#ppArs button.s{border-color:#ffc814;background:#4a3a08}#ppArs .g{display:grid;grid-template-columns:1fr 1fr 190px;gap:6px}#ppArs .c{display:grid;grid-column:span 2;grid-template-columns:1fr 1fr;gap:6px;align-content:start}#ppArs img{width:100%;height:56px;object-fit:contain}#ppArs .bar{height:5px;background:#2a2f3e;margin:2px 0 5px}#ppArs .bar i{display:block;height:100%;background:#ffc814}';
+  +'#ppArs{position:fixed;box-sizing:border-box;left:50%;top:50%;transform:translate(-50%,-50%);width:min(640px,calc(100vw - 16px));max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow:auto;touch-action:pan-y;z-index:60;background:#0e1016f5;border:2px solid #ffc814;border-radius:8px;color:#fff;font:700 12px system-ui;padding:8px}#ppArs .l{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:6px}#ppArs h3{flex:1;margin:0;color:#ffc814;font:italic 900 20px system-ui}#ppArs button{padding:7px 9px;border:1px solid #343a4d;border-radius:4px;background:#1a1e29;color:#fff;font:800 11px system-ui}#ppArs button.s{border-color:#ffc814;background:#4a3a08}#ppArs .g{display:grid;grid-template-columns:1fr 1fr 190px;gap:6px}#ppArs .c{display:grid;grid-column:span 2;grid-template-columns:1fr 1fr;gap:6px;align-content:start}#ppArs img{width:100%;height:56px;object-fit:contain}#ppArs .bar{height:5px;background:#2a2f3e;margin:2px 0 5px}#ppArs .bar i{display:block;height:100%;background:#ffc814}';
   document.head.appendChild(css);
   const novo=(tag,pai,txt,cls)=>{const e=document.createElement(tag);if(txt)e.textContent=txt;if(cls)e.className=cls;pai.appendChild(e);return e};
   const TIPO={deagle:'Pistolas',awm:'Snipers',kar98k:'Snipers',barrett:'Snipers',doze:'Escopetas',ump:'SMGs',mp5:'SMGs',p90:'SMGs'},tipo=k=>TIPO[k]||'Fuzis';
@@ -34,7 +67,7 @@ function preparo(){
   function foto(k){
     if(fotos[k]!==undefined)return fotos[k];
     try{R=R||new THREE.WebGLRenderer({alpha:true,antialias:true});R.setSize(240,120,false);
-      const s=new THREE.Scene(),m=gunModels[k].clone(true);m.visible=true;m.position.set(0,0,0);m.rotation.set(0,Math.PI/2,0);
+      const s=new THREE.Scene(),m=gunModels[k].clone(true),maos=m.getObjectByName('arms');if(maos)maos.parent.remove(maos);m.visible=true;m.position.set(0,0,0);m.rotation.set(0,Math.PI/2,0);
       s.add(m,new THREE.AmbientLight(0xffffff,1));const sol=new THREE.DirectionalLight(0xffffff,.9);sol.position.set(1,2,3);s.add(sol);
       const cx=new THREE.Box3().setFromObject(m),meio=cx.getCenter(new THREE.Vector3()),t=cx.getSize(new THREE.Vector3()),w=Math.max(t.x,t.y*2)*.55;
       const cam=new THREE.OrthographicCamera(-w,w,w/2,-w/2,.01,20);cam.position.set(meio.x,meio.y,meio.z+5);R.render(s,cam);
@@ -91,6 +124,7 @@ function preparo(){
     if(pp.s!==s){pp.s=s;topo.textContent='PREPARE-SE';novo('b',topo,String(s));play('tick',.6)}
     if(pp.fim&&performance.now()>=pp.fim){fim();feed('ROUND INICIADO!')}
   }
+  try{novaM4()}catch(e){console.warn('M4A1 nova não carregou',e)}
   const bots=updateBots;updateBots=(dt,now)=>{if(!pp)bots(dt,now)};
   // último sobrevivente: o fim da partida espera a câmera de eliminação terminar
   const rodadas=rounds;rounds=now=>{if(!me.alive&&kcBusy())return;rodadas(now)};
