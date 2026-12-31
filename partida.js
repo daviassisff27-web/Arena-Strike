@@ -67,7 +67,7 @@ function preparo(){
   function foto(k){
     if(fotos[k]!==undefined)return fotos[k];
     try{R=R||new THREE.WebGLRenderer({alpha:true,antialias:true});R.setSize(240,120,false);
-      const s=new THREE.Scene(),m=gunModels[k].clone(true),maos=m.getObjectByName('arms');if(maos)maos.parent.remove(maos);m.visible=true;m.position.set(0,0,0);m.rotation.set(0,Math.PI/2,0);
+      const s=new THREE.Scene(),m=gunModels[k].clone(true),maos=[];m.traverse(o=>{if(['arms','armL','pumpHand'].includes(o.name))maos.push(o)});maos.forEach(o=>o.parent.remove(o));m.visible=true;m.position.set(0,0,0);m.rotation.set(0,Math.PI/2,0);
       s.add(m,new THREE.AmbientLight(0xffffff,1));const sol=new THREE.DirectionalLight(0xffffff,.9);sol.position.set(1,2,3);s.add(sol);
       const cx=new THREE.Box3().setFromObject(m),meio=cx.getCenter(new THREE.Vector3()),t=cx.getSize(new THREE.Vector3()),w=Math.max(t.x,t.y*2)*.55;
       const cam=new THREE.OrthographicCamera(-w,w,w/2,-w/2,.01,20);cam.position.set(meio.x,meio.y,meio.z+5);R.render(s,cam);
@@ -76,7 +76,7 @@ function preparo(){
   }
   function equipar(k){
     const L=loadout(),n=[L[0],L[1]||L[0]];if(n[1-vaga]===k)n[1-vaga]=n[vaga];n[vaga]=k;
-    cfg.load=[...new Set(n)].join(',');keep();me.primary=me.gun=loadout()[0];me.reloadAt=0;for(const g of loadout())me.ammo[g]=GUNS[g].mag;ui();
+    cfg.load=[...new Set(n)].join(',');keep();me.primary=loadout()[0];me.gun=k;me.reloadAt=0;for(const g of loadout())me.ammo[g]=GUNS[g].mag;ui();
   }
   const fechar=()=>document.getElementById('ppArs')?.remove();
   function arsenal(){
