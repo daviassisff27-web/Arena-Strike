@@ -124,6 +124,5 @@ async function refresh(){
 top.querySelector('button').onclick=()=>{clearInterval(timer);top.style.display='none'};
 function button(parent,text,fn){const b=document.createElement('button');b.className='go small';b.textContent=text;b.onclick=fn;const c=parent.querySelector(':scope>.close');c?parent.insertBefore(b,c):parent.append(b)}
 button(document.querySelector('#pRank .box'),'Ranking mundial',()=>{top.style.display='flex';refresh();clearInterval(timer);timer=setInterval(refresh,5000)});
-button(document.querySelector('#pStats .box'),'Sair da conta',()=>{localStorage.removeItem('arena_token');localStorage.removeItem('arena_rank');location.reload()});
 const saved=localStorage.getItem('arena_token');if(saved&&navigator.onLine)connect(saved);
 })();
