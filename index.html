@@ -3377,13 +3377,13 @@ function mmTick(t) {
   const m = host.m, mine = m && Array.isArray(m.players) && m.players.find(p => p[0] === pid);
   if (mine && MM_MAPS[t.n].includes(m.map)) {
     if (t.me.ack !== m.id) { t.me.ack = m.id; say(); }
-    if (m.go) { t.match = m; t.team = mine[1] ? 1 : 0; t.start = Date.now() + 10000; }
+    if (m.go) { t.match = m; t.team = mine[1] ? 1 : 0; t.start = Date.now() + 5000; }
   } else if (host.id !== pid && t.me.ack) { t.me.ack = ''; say(); }
   const found = Math.min(need, t.list.length), sec = (Date.now() - t.since)/1000 | 0;
-  if (sec >= 20 && found < 2 && !t.me.ack) return mmBots(t);
+  if (sec >= 10 && found < 2 && !t.me.ack) return mmBots(t);
   mmShow(`PROCURANDO PARTIDA: ${String(sec/60|0).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`, `Ranqueada ${t.n}v${t.n}\nJogadores encontrados: ${found}/${need}\nVagas restantes: ${need-found}`);
 }
-// ninguém achado em 20 s: ranqueada contra bots, valendo pontos
+// ninguém achado em 10 s: ranqueada contra bots, valendo pontos
 function mmBots(t) {
   clearInterval(t.timer); mm = null; t.q.leave().catch(() => {});
   const g = matched = { n:t.n, old:{ mode:picks.mode, map:picks.map }, end:0, bot:true };
@@ -3427,7 +3427,7 @@ $('train').addEventListener('click', () => { ranked = false; }, true);
 
 // ---------- quick match: one button, finds whoever is playing; bots while alone ----------
 let qs = null, quickOld = null;
-const SEARCH_MS = 20000;
+const SEARCH_MS = 10000;
 function quickStop() {
   if (!qs) return;
   clearInterval(qs.timer); qs.room?.leave().catch(() => {}); qs = null; $('mm').style.display = 'none';
