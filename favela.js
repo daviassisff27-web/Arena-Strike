@@ -59,8 +59,11 @@ function montar(floor){
     poe(std(CORES[i%8]),x,y+s/2,z,s,s,s);poe(std(0x6f8f55),x,y/2-.1,z,s+1.4,Math.max(.2,y),s+1.4);poe(luz(i%3?0xffe09a:0x25384a),x-Math.sign(x)*(s/2+.03),y+s/2,z,.05,.8,.8)}
 }
 const novo=mapaNovo;mapaNovo=function(k,floor){if(k+6===ID)return montar(floor);return novo.apply(this,arguments)};
-const menu=document.getElementById('side')||document.querySelector('nav.right');
-if(menu){const b=document.createElement('button');b.className='big red';b.textContent='FAVELA';b.onclick=()=>{localStorage.setItem('arena_bag',JSON.stringify({bag:[ID],last:-1}));document.getElementById('train').click()};menu.prepend(b)}
+// sem botão no lobby: a Favela entra no sorteio (ranqueada, treino e online) e na escolha da sala privada
+const mini=document.createElement('canvas'),linhas=P.grade.concat(P.grade.slice(0,-1).reverse().map(l=>[...l].reverse().join('')));
+mini.width=linhas[0].length*4;mini.height=linhas.length*4;const g=mini.getContext('2d');
+linhas.forEach((l,r)=>[...l].forEach((t,c)=>{g.fillStyle={'#':'#3286e8',C:'#c9813a',A:'#8fd0ff'}[t]||'#3f9a24';g.fillRect(c*4,r*4,4,4)}));
+(window.miniMapa||={})[ID]=mini;
 }
 const fs=require('fs'),path=require('path'),ler=fs.readFile,lerSync=fs.readFileSync;
 fs.readFile=function(p,...args){

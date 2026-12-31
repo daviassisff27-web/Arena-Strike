@@ -3640,7 +3640,7 @@ async function checkElite() {
   rk();
 }
 $('rankBtn').addEventListener('click', async () => { await checkElite(); showRank(); });
-roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v43' : 'Online indisponível neste acesso. Use o treino com bots.');
+roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v44' : 'Online indisponível neste acesso. Use o treino com bots.');
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
   clearNades(); fxReset(); walked.clear();
@@ -4145,7 +4145,8 @@ function domTick(now) {
       MAP_NAMES.forEach((n,i) => {
         const card = el2('button','',maps,() => upd({ map:String(i) }));
         card.style.cssText = 'width:130px;margin:3px;padding:3px;background:#111a2b;color:#fff;border:3px solid ' + (String(i) === String(set.map) ? '#ffd21f' : '#223');
-        if (thumbs[i]) { const img = el2('img','',card); img.src = thumbs[i].toDataURL(); img.style.cssText = 'width:100%;display:block'; }
+        const mini = thumbs[i] || window.miniMapa?.[i];
+        if (mini) { const img = el2('img','',card); img.src = mini.toDataURL(); img.style.cssText = 'width:100%;display:block'; }
         el2('div',n,card);
       });
     }
@@ -4449,7 +4450,7 @@ function step(dt, now) {
   drawMini(now);
   updateTracers(dt);
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v43' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v44' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function applyPerf() {
   if (world?.userData.dust) world.userData.dust.visible = perf < 2;
