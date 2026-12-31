@@ -3554,7 +3554,7 @@ async function checkElite() {
   rk();
 }
 $('rankBtn').addEventListener('click', async () => { await checkElite(); showRank(); });
-roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v40' : 'Online indisponível neste acesso. Use o treino com bots.');
+roomApi.then(r => $('net').textContent = r ? 'Servidor disponível ✔ · v41' : 'Online indisponível neste acesso. Use o treino com bots.');
 $('micAsk').addEventListener('click', async () => { if (await micOn()) { micOff(); $('msg').textContent = 'Microfone liberado. Ligue no botão dentro da partida.'; } });
 function setup() {
   clearNades(); fxReset(); walked.clear();
@@ -3718,7 +3718,7 @@ document.querySelector('[data-p=pBox]').addEventListener('click', () => { inv = 
 boxBadge();
 const mark = (id, b) => [...$(id).children].forEach(x => x.classList.toggle('sel', x === b));
 $('chAnim').onclick = e => { const b = e.target.closest('button'); if (b) { pose = b.dataset.a; poseT = 0; mark('chAnim', b); } };
-$('chGun').onclick = e => { const b = e.target.closest('button'); if (b) { showGun = b.dataset.g; cfg.view = 'hero'; if (PARTS[showGun]) gunSeg.querySelector(`[data-v=${showGun}]`).click(); refresh(); mark('chGun', b); } };
+$('chGun').onclick = e => { const b = e.target.closest('button'); if (b) { showGun = b.dataset.g; cfg.view = 'hero'; refresh(); mark('chGun', b); } };
 $('pSkins').addEventListener('pointerdown', e => { if (e.target === $('pSkins')) { dragX = e.clientX; $('pSkins').setPointerCapture(e.pointerId); } });
 $('pSkins').addEventListener('pointermove', e => { if (dragX !== null) { spin += (e.clientX-dragX)*.012; dragX = e.clientX; } });
 ['pointerup','pointercancel'].forEach(n => $('pSkins').addEventListener(n, () => dragX = null));
@@ -4242,12 +4242,16 @@ function animateDoze(m, now) {
   m.position.z -= .1*ads; // held a little further out so the holographic sight frames the target
 }
 // luneta: tela escura em volta, retículo fino e marcas de distância
-document.head.insertAdjacentHTML('beforeend', `<style>#scope{position:absolute;inset:0;display:none;pointer-events:none;background:radial-gradient(circle at center,transparent 0 41vh,#05080a 41.4vh 42.6vh,#000 43vh)}
-#scope svg{position:absolute;left:50%;top:50%;width:84vh;height:84vh;transform:translate(-50%,-50%)}</style>`);
+document.head.insertAdjacentHTML('beforeend', `<style>#scope{position:absolute;inset:0;display:none;pointer-events:none;background:radial-gradient(circle at center,transparent 0 40vh,rgba(3,6,10,.35) 44vh,rgba(3,6,10,.7) 45.6vh,rgba(3,6,10,.94) 46.4vh)}
+#scope svg{position:absolute;left:50%;top:50%;width:92vh;height:92vh;transform:translate(-50%,-50%)}</style>`);
 const scopeEl = document.createElement('div'); scopeEl.id = 'scope';
-scopeEl.innerHTML = '<svg viewBox="-100 -100 200 200" fill="none" stroke="#000"><circle r="98" stroke="#1b2a30" stroke-width="3"/>'
-  + '<path stroke-width=".5" d="M-98 0H-3M3 0H98M0 -98V-3M0 3V98"/><path stroke-width="2.4" d="M-98 0H-45M45 0H98M0 45V98"/>'
-  + [-36,-27,-18,-9,9,18,27,36].map(v => `<path stroke-width=".6" d="M${v} -2.5V2.5M-2.5 ${v}H2.5"/>`).join('') + '<circle r=".9" fill="#e11" stroke="none"/></svg>';
+scopeEl.innerHTML = '<svg viewBox="-100 -100 200 200" fill="none">'
+  + '<circle r="99" stroke="#05080c" stroke-width="2.4"/><circle r="97.4" stroke="#7d8b99" stroke-opacity=".55" stroke-width=".5"/>'
+  + '<path stroke="#0b0d10" stroke-width=".45" d="M-97 0H-5M5 0H97M0 5V97M0 -40V-5"/>'
+  + '<path fill="#0b0d10" d="M-97 -1.3H-62L-52 0L-62 1.3H-97ZM97 -1.3H62L52 0L62 1.3H97ZM-1.3 97V62L0 52L1.3 62V97Z"/>'
+  + [-36,-24,-12,12,24,36].map(v => `<circle fill="#0b0d10" cx="${v}" r=".85"/>`).join('')
+  + [12,24,36].map(v => `<circle fill="#0b0d10" cy="${v}" r=".85"/>`).join('')
+  + '<circle r="2.6" fill="#ff2a2a" fill-opacity=".22"/><circle r="1" fill="#ff3030"/></svg>';
 $('cross').before(scopeEl);
 let aimPow = 1, aimLock = null;
 try { aimPow = +localStorage.getItem('arena_aim') || 1; } catch (e) {}
@@ -4313,7 +4317,9 @@ function step(dt, now) {
 
   // first person weapon: aim, kick, sway, reload
   const w = GUNS[me.gun], m = gunModels[me.gun];
-  ads += ((aiming ? 1 : 0) - ads) * Math.min(1, dt*14);
+  const sniper = ['awm','kar98k','barrett'].includes(me.gun);
+  ads += ((aiming && !(sniper && me.reloadAt) ? 1 : 0) - ads) * Math.min(1, dt*14);
+  const gunAds = sniper ? 0 : ads; // na sniper quem aparece ao mirar é a luneta
   const fov = 74 + (w.fov-74)*ads + (run && moving && !aiming ? 6 : 0);
   if (Math.abs(camera.fov-fov) > .05) { camera.fov = fov; camera.updateProjectionMatrix(); }
   $('cross').style.opacity = aiming ? 0 : 1;
@@ -4329,20 +4335,20 @@ function step(dt, now) {
   if (me.gun !== drawn) { prevGun = drawT ? '' : drawn; drawn = me.gun; drawT = 1; if (prevGun) { play('holster', .6); play('draw_' + gunClass(me.gun), .7, 0, 0, { delay:.16 }); } }
   drawT = Math.max(0, drawT - dt*3); // troca de arma: a anterior desce (1 → .5), a nova sobe (.5 → 0)
   const holster = drawT > .5 && !!gunModels[prevGun], lower = !gunModels[prevGun] ? drawT : holster ? (1-drawT)*2 : drawT*2;
-  const breath = Math.sin(now*.0018) * .004 * (1-ads), hip = 1-ads;
-  m.position.set(.2*hip + bob + sway*.5*hip - .05*runT - .07*re*hip, -(.2 - (m.userData.lift||0))*hip - (m.userData.sightY + .06)*ads + Math.abs(bob) + breath + raise - .04*runT - .25*lower, -.55*hip - (m.userData.lift ? .78 : .6)*ads + kick*.4);
+  const breath = Math.sin(now*.0018) * .004 * (1-gunAds), hip = 1-gunAds;
+  m.position.set(.2*hip + bob + sway*.5*hip - .05*runT - .07*re*hip, -(.2 - (m.userData.lift||0))*hip - (m.userData.sightY + .06)*gunAds + Math.abs(bob) + breath + raise - .04*runT - .25*lower, -.55*hip - (m.userData.lift ? .78 : .6)*gunAds + kick*.4);
   const sightOn = ads > .75 && me.alive && !me.reloadAt && !['awm','kar98k','barrett'].includes(me.gun);
   holo.style.display = sightOn ? 'block' : 'none'; holo.style.transform = `translate(-50%,-50%) scale(${1 + kick*1.5})`;
   m.visible = me.alive; // a luneta já esconde a cena inteira (vmScene) ao mirar
   m.rotation.set(kick*hip + .12*re - .1*runT - .9*lower, .05*hip + sway*hip + .14*runT, -re*.5 + Math.sin(reT*25)*.05*re + bob*2 + .5*lower);
-  fxWeapon(m, ads);
+  fxWeapon(m, gunAds);
   if (prevGun && gunModels[prevGun] && prevGun !== me.gun) { const old = gunModels[prevGun]; old.visible = holster && me.alive; if (holster) { old.position.copy(m.position); old.rotation.copy(m.rotation); m.visible = false; } }
   fpReload(m, me.gun, reT);
   // carregador sai, entra e a arma é engatilhada junto com a animação (a espingarda tem o som de cada cartucho)
   const stage = !me.reloadAt || me.gun === 'doze' ? 0 : reT > .86 ? 3 : reT > .73 ? 2 : reT > .18 ? 1 : 0;
   if (stage > reloadStage) { const c = gunClass(me.gun); play(stage === 1 ? 'magOut' : stage === 2 ? (c === 'lmg' ? 'magBig' : 'magIn') : c === 'sniper' ? 'bolt' : c === 'pistol' ? 'slide' : 'rack', .75); }
   reloadStage = stage;
-  const scoped = ['awm','kar98k','barrett'].includes(me.gun) && aiming && ads > .6 && me.alive && !me.reloadAt;
+  const scoped = ['awm','kar98k','barrett'].includes(me.gun) && aiming && ads > .45 && me.alive && !me.reloadAt;
   scopeEl.style.display = scoped ? 'block' : 'none'; vmScene.visible = !scoped;
   if (me.gun === 'doze') animateDoze(m, now);
   flashT -= dt; muzzle.visible = +cfg.fx && flashT > 0 && me.alive; muzzleLight.intensity = muzzle.visible ? 2.2 : 0;
@@ -4357,7 +4363,7 @@ function step(dt, now) {
   drawMini(now);
   updateTracers(dt);
   netAcc += dt; if (netAcc > .05) { netAcc = 0; presence(); }
-  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v40' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
+  $('sub').dataset.v = solo ? 'Sala privada contra bots' : matched?.bot ? 'Ranqueada contra bots · v41' : !online ? training() ? 'Treinamento' : ranked ? (fair ? 'Ranqueada valendo pontos' : 'Ranqueada: esperando times iguais e placar 0 x 0') : picks.mode+'v'+picks.mode+' com bots, até '+GOALS[picks.mode] : humans() ? 'Online · ' + (humans()+1) + ' jogadores' : 'Online · só você (bots até alguém entrar)'; text('sub', $('sub').dataset.v);
 }
 function applyPerf() {
   if (world?.userData.dust) world.userData.dust.visible = perf < 2;
@@ -5220,7 +5226,7 @@ const draw=()=>{const L=loadout();list.innerHTML='<label>Equipamento '+L.length+
  ARSENAL.forEach(k=>{const on=L.includes(k),d=document.createElement('div');d.className='wp';
   const t=document.createElement('span');t.textContent=GUNS[k].name+(on?(L[0]===k?' · PRINCIPAL':' · EQUIPADA'):'');
   const b=document.createElement('button');b.textContent=on?'DESEQUIPAR':'EQUIPAR';if(on)b.className='on';b.disabled=on&&L.length===1;
-  b.onclick=()=>{cfg.load=(on?L.filter(x=>x!==k):[L[0],k]).join(',');picks.gun=loadout()[0];keep();document.querySelector('#chGun [data-g="'+(on?loadout()[0]:k)+'"]')?.click();draw()};
+  b.onclick=()=>{cfg.load=(on?L.filter(x=>x!==k):[L[0],k]).join(',');picks.gun=loadout()[0];keep();draw()};
   d.append(t,b);list.appendChild(d)})};
 // escolher a arma principal no menu também a equipa
 document.querySelector('[data-k=gun]').addEventListener('click',e=>{const k=e.target.dataset.v;if(k){cfg.load=[k,...loadout().filter(x=>x!==k)].slice(0,2).join(',');keep();draw()}});
@@ -5645,7 +5651,6 @@ step=function(dt,now){
  const sg = document.querySelector('.seg[data-k=gun]');
  [...sg.children].forEach(b => b.classList.toggle('sel', b.dataset.v === gk));
  gunStats(gk);
- $('chGun').addEventListener('click', e => { const k = e.target.closest('button')?.dataset.g; if (!k) return; cfg.load = [k, ...loadout().filter(x => x !== k)].slice(0,2).join(','); picks.gun = k; keep(); });
 }
 // ---------- cartões de modo com cena ilustrada, sorteio e escolha de modos ----------
 {

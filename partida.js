@@ -87,10 +87,10 @@ function preparo(){
     const vagas=novo('div',a,'','l');['PRIMÁRIA','SECUNDÁRIA'].forEach((n,i)=>{novo('button',vagas,n+': '+(L[i]?GUNS[L[i]].name:'—'),i===vaga?'s':'').onclick=()=>{vaga=i;escolha=L[i]||L[0];aba=tipo(escolha);arsenal()}});
     const abas=novo('div',a,'','l');for(const t of [...new Set(ARSENAL.map(tipo))])novo('button',abas,t.toUpperCase(),t===aba?'s':'').onclick=()=>{aba=t;arsenal()};
     const g=novo('div',a,'','g'),cs=novo('div',g,'','c');
-    for(const k of ARSENAL.filter(k=>tipo(k)===aba)){const b=novo('button',cs,'',k===escolha?'s':''),u=foto(k);if(u)novo('img',b).src=u;novo('div',b,GUNS[k].name);b.onclick=()=>{escolha=k;arsenal()}}
+    for(const k of ARSENAL.filter(k=>tipo(k)===aba)){const b=novo('button',cs,'',k===escolha?'s':''),u=foto(k);if(u)novo('img',b).src=u;novo('div',b,GUNS[k].name);b.onclick=()=>{equipar(k);escolha=k;if(vaga===0)vaga=1;arsenal()}}
     const d=novo('div',g),w=GUNS[escolha];novo('h3',d,w.name);
     for(const [n,v] of [['Dano',w.damage*(w.pellets||1)/100],['Cadência',100/w.rate],['Precisão',1-w.spread*20],['Pente',w.mag/40]]){novo('div',d,n);novo('i',novo('div',d,'','bar')).style.width=Math.max(8,Math.min(100,v*100))+'%'}
-    novo('button',d,'✔ SELECIONAR','s').onclick=()=>{equipar(escolha);arsenal()};
+    novo('div',d,'Toque na arma para equipar na '+(vaga?'SECUNDÁRIA':'PRIMÁRIA'));
     relogio();
   }
   function relogio(){const s=pp.fim?Math.max(0,Math.ceil((pp.fim-performance.now())/1000)):10,t=document.querySelector('#ppArs .t');if(t)t.textContent='Tempo restante: '+s+'s';return s}
@@ -102,7 +102,7 @@ function preparo(){
     zerarAbates();const c=rig.position;
     if(!anel){anel=new THREE.Mesh(new THREE.CylinderGeometry(4,4,1.6,28,1,true),new THREE.MeshBasicMaterial({color:0xffc814,wireframe:true,transparent:true,opacity:.3}))}
     anel.position.set(c.x,.8,c.z);anel.visible=true;scene.add(anel);
-    const este=pp={x:c.x,z:c.z,fim:0,dom:dom.left,s:null};escolha=null;
+    const este=pp={x:c.x,z:c.z,fim:0,dom:dom.left,s:null};escolha=null;vaga=0;
     document.body.classList.add('prep');novo('div',document.body).id='ppTopo';
     const b=novo('button',document.body,'🧰 ARSENAL');b.id='ppBtn';b.onclick=arsenal;
     const iniciar=ms=>{if(pp!==este||este.fim)return;este.fim=performance.now()+ms;if(matched?.end)matched.end+=ms;if(solo?.end)solo.end+=ms};
@@ -122,7 +122,7 @@ function preparo(){
     firing=false;me.lastShot=performance.now()+1e7;me.safeUntil=performance.now()+1000;if(dom.on)dom.left=pp.dom;
     const s=relogio(),topo=document.getElementById('ppTopo');
     if(pp.s!==s){pp.s=s;topo.textContent='PREPARE-SE';novo('b',topo,String(s));play('tick',.6)}
-    if(pp.fim&&performance.now()>=pp.fim){fim();feed('ROUND INICIADO!')}
+    if(pp.fim&&performance.now()>=pp.fim){fim();me.gun=loadout()[0];ui();feed('ROUND INICIADO!')}
   }
   try{novaM4()}catch(e){console.warn('M4A1 nova não carregou',e)}
   // ---------- pacote: nomes, abates, escadas, granadas e Abismo ----------
