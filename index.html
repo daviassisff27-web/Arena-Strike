@@ -3377,7 +3377,7 @@ function mmTick(t) {
   const m = host.m, mine = m && Array.isArray(m.players) && m.players.find(p => p[0] === pid);
   if (mine && MM_MAPS[t.n].includes(m.map)) {
     if (t.me.ack !== m.id) { t.me.ack = m.id; say(); }
-    if (m.go) { t.match = m; t.team = mine[1] ? 1 : 0; t.start = Date.now() + 5000; }
+    if (m.go) { t.match = m; t.team = mine[1] ? 1 : 0; t.start = Date.now() + 10000; }
   } else if (host.id !== pid && t.me.ack) { t.me.ack = ''; say(); }
   const found = Math.min(need, t.list.length), sec = (Date.now() - t.since)/1000 | 0;
   if (sec >= 20 && found < 2 && !t.me.ack) return mmBots(t);
