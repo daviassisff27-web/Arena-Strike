@@ -245,7 +245,8 @@ const TYPES = {
   html: 'text/html; charset=utf-8',
   js: 'text/javascript; charset=utf-8',
   json: 'application/json; charset=utf-8',
-  png: 'image/png'
+  png: 'image/png',
+  jpg: 'image/jpeg'
 };
 
 const RAR = {
@@ -1174,6 +1175,7 @@ const server = http.createServer(async (q, res) => {
     const allowedFiles = [
       'index.html',
       'net.js',
+      'loading.jpg',
       'manifest.json',
       'service-worker.js',
       'icon-192.png',
