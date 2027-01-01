@@ -4583,8 +4583,19 @@ function kcComeca(a, now) {
   a.quadros = kc.frames.filter(f => f.t >= a.morte - KC_ANTES - 100);
   a.tiros = kc.tiros.filter(s => s.t >= a.morte - KC_ANTES && s.t <= a.morte + KC_DEPOIS);
   if (a.quadros.length < 2 || !a.quadros.some(f => f.e.has(a.id))) return kcStop();
-  // o tiro final às vezes chega da rede sem o aviso de disparo: registra a direção do acerto
   const ult = a.quadros.reduce((r, f) => f.t <= a.morte ? f : r, a.quadros[0]), k = ult.e.get(a.id), v = ult.e.get(a.vitima || 'me');
+  a.booms = kc.booms.filter(b => b.t >= a.morte - KC_ANTES && b.t <= a.morte + KC_DEPOIS);
+  a.bolas = new Map();
+  // morreu de granada? há uma explosão perto da vítima na hora e nenhum tiro de quem eliminou
+  const alvo = v;
+  const estouro = alvo && !a.tiros.some(s => s.id === a.id && Math.abs(s.t - a.morte) < 150)
+    && a.booms.find(b => Math.abs(b.t - a.morte) < 700 && Math.hypot(b.p.x - alvo.x, b.p.z - alvo.z) < 8);
+  if (estouro) {
+    a.via = 'nade'; a.estouro = estouro;
+    let perto = 4;   // qual das granadas gravadas foi a que estourou
+    a.quadros.forEach(f => { if (f.t <= estouro.t && f.t > estouro.t - 250) f.g.forEach((p, id) => { const d = p.distanceTo(estouro.p); if (d < perto) { perto = d; a.granadaId = id; } }); });
+  }
+  // o tiro final às vezes chega da rede sem o aviso de disparo: registra a direção do acerto (menos se foi granada)
   if (k && v && a.via !== 'nade' && !a.tiros.some(s => s.id === a.id && Math.abs(s.t - a.morte) < 250))
     a.tiros.push({ t:a.morte, id:a.id, from:[k.x, k.y + 1.5, k.z], to:[v.x, v.y + 1.2, v.z], gun:k.gun });
   a.ghosts = new Map();
@@ -4595,17 +4606,6 @@ function kcComeca(a, now) {
   }));
   a.t0 = Math.max(a.morte - KC_ANTES, a.quadros.find(f => f.e.has(a.id)).t);   // quem acabou de chegar tem menos histórico
   if (a.minha) a.t0 = Math.max(a.t0, a.morte - 1800);
-  a.booms = kc.booms.filter(b => b.t >= a.t0 && b.t <= a.morte + KC_DEPOIS);
-  a.bolas = new Map();
-  // morreu de granada? há uma explosão perto da vítima na hora e nenhum tiro de quem eliminou
-  const alvo = ult.e.get(a.vitima || 'me');
-  const estouro = alvo && !a.tiros.some(s => s.id === a.id && Math.abs(s.t - a.morte) < 150)
-    && a.booms.find(b => Math.abs(b.t - a.morte) < 700 && Math.hypot(b.p.x - alvo.x, b.p.z - alvo.z) < 8);
-  if (estouro) {
-    a.via = 'nade'; a.estouro = estouro;
-    let perto = 4;   // qual das granadas gravadas foi a que estourou
-    a.quadros.forEach(f => { if (f.t <= estouro.t && f.t > estouro.t - 250) f.g.forEach((p, id) => { const d = p.distanceTo(estouro.p); if (d < perto) { perto = d; a.granadaId = id; } }); });
-  }
   a.real = now; a.visto = a.t0;
   const linha = new THREE.BufferGeometry(); linha.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
   a.linha = a.linha || new THREE.Line(linha, new THREE.LineBasicMaterial({ color:0xffe08a }));
