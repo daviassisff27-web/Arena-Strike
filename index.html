@@ -3352,7 +3352,7 @@ function checkSeason() {
 }
 function rankResult(won) {
   checkSeason();
-  const before = rank.pts, delta = (won ? 25 : -20) + clamp(me.k - me.d, -5, 10);
+  const before = rank.pts, delta = (won ? 38 : -20) + clamp(me.k - me.d, -5, won ? 15 : 10);
   rank.pts = Math.max(0, before + (won ? delta : Math.min(-10, delta)));
   rank.hist.unshift({ won, d:rank.pts - before }); rank.hist.length = Math.min(10, rank.hist.length); saveRank();
   feed(`Ranqueada: ${rank.pts - before >= 0 ? '+' : ''}${rank.pts - before} pontos`);
@@ -5318,7 +5318,7 @@ const draw=()=>{const L=loadout();list.innerHTML='<label>Equipamento '+L.length+
  ARSENAL.forEach(k=>{const on=L.includes(k),d=document.createElement('div');d.className='wp';
   const t=document.createElement('span');t.textContent=GUNS[k].name+(on?(L[0]===k?' · PRINCIPAL':' · EQUIPADA'):'');
   const b=document.createElement('button');b.textContent=on?'DESEQUIPAR':'EQUIPAR';if(on)b.className='on';b.disabled=on&&L.length===1;
-  b.onclick=()=>{cfg.load=(on?L.filter(x=>x!==k):[L[0],k]).join(',');picks.gun=loadout()[0];keep();draw()};
+  b.onclick=()=>{cfg.load=(on?L.filter(x=>x!==k):L.length<2?[...L,k]:[L[1],k]).join(',');picks.gun=loadout()[0];keep();draw()};
   d.append(t,b);list.appendChild(d)})};
 // escolher a arma principal no menu também a equipa
 document.querySelector('[data-k=gun]').addEventListener('click',e=>{const k=e.target.dataset.v;if(k){cfg.load=[k,...loadout().filter(x=>x!==k)].slice(0,2).join(',');keep();draw()}});
