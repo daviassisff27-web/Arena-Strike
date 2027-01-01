@@ -16,19 +16,21 @@ background:linear-gradient(115deg,#000 30%,#04122b 65%,#000);background-size:200
 #auth .busy .main::after{content:'';display:inline-block;width:12px;height:12px;margin-left:8px;border:2px solid #fff;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}`;
 document.head.append(css);
 const box=document.createElement('div');box.id='auth';
-box.innerHTML=`<div class="card"><h1>ARENA STRIKE</h1><input name="user" maxlength="80" autocomplete="username"><small class="free"></small><input name="email" type="email" placeholder="E-mail"><input name="code" placeholder="Código de recuperação"><input name="pass" type="password" placeholder="Senha (6 ou mais)"><input name="pass2" type="password" placeholder="Confirmar senha"><button class="eye">👁 Mostrar senha</button><button class="main"></button><div class="msg"></div><button class="new">CRIAR CONTA</button><button class="forgot">Esqueci a senha</button><button class="off">Jogar offline</button></div>`;
+box.innerHTML=`<div class="card"><h1>ARENA STRIKE</h1><input name="user" maxlength="80" autocomplete="username"><small class="free"></small><input name="email" type="email" placeholder="E-mail"><input name="code" placeholder="Código de recuperação"><input name="pass" type="password" placeholder="Senha (6 ou mais)"><input name="pass2" type="password" placeholder="Confirmar senha"><button class="send">📧 Enviar código para meu e-mail</button><button class="eye">👁 Mostrar senha</button><button class="main"></button><div class="msg"></div><button class="new">CRIAR CONTA</button><button class="forgot">Esqueci a senha</button><button class="off">Jogar offline</button></div>`;
 document.body.append(box);
 const $q=x=>box.querySelector(x),user=$q('[name=user]'),email=$q('[name=email]'),code=$q('[name=code]'),pass=$q('[name=pass]'),pass2=$q('[name=pass2]'),msg=$q('.msg'),main=$q('.main'),card=$q('.card'),free=$q('.free');
 let mode='login',pending=null,checkT;
 const say=(t,err)=>{msg.textContent=t;msg.className='msg'+(err?' err':'')};
 function show(m){mode=m;say('');free.textContent='';
-  email.hidden=m!=='register';code.hidden=m!=='recover';pass2.hidden=m==='login';
+  email.hidden=m!=='register';code.hidden=m!=='recover';pass2.hidden=m==='login';$q('.send').hidden=m!=='recover';
   user.placeholder=m==='register'?'Nome de jogador':'Nome de jogador ou e-mail';
   main.textContent={login:'ENTRAR',register:'CRIAR CONTA',recover:'TROCAR SENHA'}[m];
   $q('.new').textContent=m==='login'?'CRIAR CONTA':'← Voltar';$q('.forgot').hidden=m!=='login'}
 show('login');
 $q('.new').onclick=()=>show(mode==='login'?'register':'login');
 $q('.forgot').onclick=()=>show('recover');
+$q('.send').onclick=async()=>{if(!user.value.trim())return say('Digite seu nome de jogador ou e-mail.',true);say('Enviando...');
+  try{const r=await fetch('/api/mail/forgot',{method:'POST',body:JSON.stringify({name:user.value.trim()})}),j=await r.json();say(j.msg||j.error,!r.ok)}catch{say('Sem conexão com o servidor.',true)}};
 $q('.eye').onclick=()=>[pass,pass2].forEach(i=>i.type=i.type==='password'?'text':'password');
 user.oninput=()=>{clearTimeout(checkT);free.textContent='';if(mode!=='register'||user.value.length<3)return;
   checkT=setTimeout(async()=>{try{const n=user.value.trim(),j=await(await fetch('/api/check?name='+encodeURIComponent(n))).json();
@@ -125,4 +127,22 @@ top.querySelector('button').onclick=()=>{clearInterval(timer);top.style.display=
 function button(parent,text,fn){const b=document.createElement('button');b.className='go small';b.textContent=text;b.onclick=fn;const c=parent.querySelector(':scope>.close');c?parent.insertBefore(b,c):parent.append(b)}
 button(document.querySelector('#pRank .box'),'Ranking mundial',()=>{top.style.display='flex';refresh();clearInterval(timer);timer=setInterval(refresh,5000)});
 const saved=localStorage.getItem('arena_token');if(saved&&navigator.onLine)connect(saved);
+// configurações > Conta: vincular e-mail
+const conta=document.querySelector('#menu [data-sec="u"]');
+if(conta){
+  const v=document.createElement('div');
+  v.style.cssText='display:flex;flex-direction:column;gap:6px;margin:8px 0';
+  v.innerHTML='<b>📧 Vincular Gmail</b><small class="st"></small><input class="em" type="email" placeholder="seuemail@gmail.com"><input class="pw" type="password" placeholder="Sua senha" autocomplete="current-password"><button class="sm ask">Enviar código</button><input class="cd" inputmode="numeric" maxlength="6" placeholder="Código de 6 números"><button class="sm ok">Confirmar</button>';
+  v.querySelectorAll('input').forEach(i=>{i.style.cssText='padding:9px;background:#0a1228;color:#fff;border:1px solid #33508c;border-radius:6px';i.onkeydown=i.onkeyup=e=>e.stopPropagation()});
+  conta.insertBefore(v,conta.querySelector('#logoutAcc'));
+  const f=x=>v.querySelector(x),st=f('.st');
+  const api=async(rota,dados)=>{const t=localStorage.getItem('arena_token');if(!t)throw Error('Entre na sua conta primeiro.');
+    const r=await fetch('/api/mail/'+rota,{method:dados?'POST':'GET',headers:{Authorization:'Bearer '+t},body:dados&&JSON.stringify(dados)}),j=await r.json();
+    if(!r.ok)throw Error(j.error);return j};
+  const tenta=async fn=>{st.textContent='Aguarde...';try{st.textContent=await fn()}catch(e){st.textContent=e.message}};
+  const ver=()=>tenta(async()=>{const j=await api('status');return j.vinculado?'✔ Vinculado: '+j.email:j.pronto?'Nenhum e-mail vinculado. Vincule para recuperar a senha.':'O envio de e-mail ainda não foi ativado.'});
+  f('.ask').onclick=()=>tenta(async()=>(await api('link',{email:f('.em').value,pass:f('.pw').value})).msg);
+  f('.ok').onclick=()=>tenta(async()=>{const j=await api('confirm',{code:f('.cd').value});f('.pw').value=f('.cd').value='';return '✔ Vinculado: '+j.email});
+  document.querySelector('#menu [data-tab="u"]').addEventListener('click',ver);
+}
 })();

@@ -972,6 +972,10 @@ const server = http.createServer(async (q, res) => {
       return out(200, { eq: u.eq });
     }
 
+    if (url.startsWith('/api/mail/')) {
+      return await require('./email.js')(url, q, out, { db, me: who(bearer), save, hash: hashAsync, body: readJsonBody });
+    }
+
     if (url === '/api/config') {
       return out(200, cfg());
     }
@@ -1127,7 +1131,12 @@ const server = http.createServer(async (q, res) => {
           codeHash &&
           u.rec === codeHash;
 
-        if (!valid) {
+        // código enviado por e-mail (vale 15 minutos e 5 tentativas)
+        const m = u && u.mrec;
+        const okMail = !!(m && codeHash && m.exp > now && m.h === codeHash);
+        if (m && !okMail && ++m.n >= 5) delete u.mrec;
+
+        if (!valid && !okMail) {
           st.count++;
           if (st.count >= MAX_RECOVER_ATTEMPTS) {
             st.lockUntil = now + RECOVER_LOCK_MS;
@@ -1142,6 +1151,7 @@ const server = http.createServer(async (q, res) => {
         }
 
         recoverTries.delete(lockKey);
+        delete u.mrec;
         u.hash = await hashAsync(p, u.salt);
         recovery = await newCode(u);
         await save();
