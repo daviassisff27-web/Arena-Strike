@@ -2430,6 +2430,7 @@ function respawn() {
 }
 function hurtMe(dmg, by, killerPeer, byTeam, via) {
   if (!me.alive || performance.now() < me.safeUntil || PW.god || PW.spec) return;
+  if (kc?.ativo?.minha) kcStop();
   const autor = killerPeer ? 'p:' + killerPeer : by !== me.name && actors.some(a => a.name === by) ? 'b:' + by : null;
   if (autor) (me.danos ||= new Map()).set(autor, performance.now());
   me.hp = Math.max(0, me.hp - dmg);
@@ -2701,7 +2702,7 @@ function explode(n) {
   const at = n.p.clone();
   boomFx(at);
   if (n.ghost) return;
-  if (n.mine) send('boom', { p:at.toArray() });
+  if (n.mine) { send('boom', { p:at.toArray() }); kc.minha = performance.now(); }
   const from = V(at.x, at.y > 2 ? at.y : 0, at.z);
   const hit = nadeFoes(n.team);
   if (n.mine && me.alive) hit.push({ self:true, own:true, pos:rig.position, y:jumpY });
@@ -4483,10 +4484,18 @@ function applyPerf() {
 // Só lê a partida: a reprodução usa cópias dos personagens e uma câmera própria.
 var KC_ANTES = 3200, KC_DEPOIS = 800, KC_ESPERA = 900;
 var KC_LENTA = 700, KC_VEL = .4;   // câmera lenta: começa 0,7 s antes da morte, a 40% da velocidade
-var kc = { frames:[], tiros:[], booms:[], nid:0, granada:null, repete:false, rec:0, ativo:null };
+var kc = { frames:[], tiros:[], booms:[], minha:-1e9, nid:0, granada:null, repete:false, rec:0, ativo:null };
 var KC_NOMES = { nade:'Granada' };
 var fimU = null;   // última eliminação vista: vira a câmera de morte de todos quando o time acaba
-function fimAbate(killer, vitima, kn, vn, via) { if (killer && vitima) fimU = { killer, vitima, kn, vn, via, t:performance.now() }; }
+function fimAbate(killer, vitima, kn, vn, via) {
+  if (!killer || !vitima) return;
+  const t = performance.now(); fimU = { killer, vitima, kn, vn, via, t };
+  // eliminei com a minha granada: a câmera segue ela, mesmo comigo vivo
+  if (killer === 'me' && kc && !kc.ativo && me.alive && t - kc.minha < 1500) {
+    kc.rec = 0; kcRecord(t); firing = false; move.x = move.y = 0;
+    kc.ativo = { id:'me', vitima, nome:kn, vnome:vn, replay:true, minha:true, morte:t, inicio:t + KC_DEPOIS, quadros:null };
+  }
+}
 function fimCamera(now) {   // devolve até quando a rodada precisa esperar (0 = sem câmera)
   const u = fimU; if (!u || !kc || now - u.t > 2500) return 0;
   fimU = null; kcStop(); firing = false;
@@ -4585,6 +4594,7 @@ function kcComeca(a, now) {
     a.ghosts.set(id, { mesh, x:e.x, z:e.z });
   }));
   a.t0 = Math.max(a.morte - KC_ANTES, a.quadros.find(f => f.e.has(a.id)).t);   // quem acabou de chegar tem menos histórico
+  if (a.minha) a.t0 = Math.max(a.t0, a.morte - 1800);
   a.booms = kc.booms.filter(b => b.t >= a.t0 && b.t <= a.morte + KC_DEPOIS);
   a.bolas = new Map();
   // morreu de granada? há uma explosão perto da vítima na hora e nenhum tiro de quem eliminou
@@ -4599,8 +4609,9 @@ function kcComeca(a, now) {
   a.real = now; a.visto = a.t0;
   const linha = new THREE.BufferGeometry(); linha.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
   a.linha = a.linha || new THREE.Line(linha, new THREE.LineBasicMaterial({ color:0xffe08a }));
+  if (a.minha && !a.estouro) return kcStop();
   const ui = kcTela(), gun = a.via === 'nade' ? 'nade' : (k ? k.gun : 'scar');
-  ui.el.style.display = 'block'; ui.el.querySelector('.selo').lastChild.textContent = a.fim ? 'ÚLTIMA ELIMINAÇÃO' : a.replay ? 'REPLAY' : 'KILLCAM'; ui.el.querySelector('.quem').firstChild.textContent = a.replay ? a.vnome + ' foi eliminado por' : 'Eliminado por'; ui.nome.textContent = a.nome; ui.arma.textContent = KC_NOMES[gun] || (GUNS[gun] && GUNS[gun].name) || gun;
+  ui.el.style.display = 'block'; ui.el.querySelector('.selo').lastChild.textContent = a.fim ? 'ÚLTIMA ELIMINAÇÃO' : a.minha ? 'SUA GRANADA' : a.replay ? 'REPLAY' : 'KILLCAM'; ui.el.querySelector('.quem').firstChild.textContent = a.replay ? a.vnome + ' foi eliminado por' : 'Eliminado por'; ui.nome.textContent = a.nome; ui.arma.textContent = KC_NOMES[gun] || (GUNS[gun] && GUNS[gun].name) || gun;
   ui.preto.style.transition = 'none'; ui.preto.style.opacity = 1; void ui.preto.offsetWidth; ui.preto.style.transition = ''; ui.preto.style.opacity = 0;
   document.body.classList.add('kcam'); $('dead').style.display = 'none'; espLayer.style.display = 'none';
 }
