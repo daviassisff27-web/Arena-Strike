@@ -2176,7 +2176,7 @@ function ui() {
   $('kd').textContent = `Abates ${me.k} · Mortes ${me.d}`;
   Object.entries(gunModels).forEach(([k,m]) => m.visible = k === me.gun && me.alive);
 }
-let rw = [0,0], rwEnd = 0, rwGrace = 0;
+let rw = [0,0], rwEnd = 0, rwGrace = 0, rwDesde = 0, rwVence = -1;
 const porRodada = () => !dom.on && !training() && !custom && !solo && ['1','2','4'].includes(String(picks.mode));
 function rodadaTick(now) {
   if (!inGame || !porRodada() || (matched && !matched.bot && !matched.end)) return;
@@ -2185,10 +2185,14 @@ function rodadaTick(now) {
   peers.forEach(p => conta(p.team, p.alive));
   conta(me.team, me.alive); if (!me.alive) me.respawnAt = 1e12;
   if (now < rwGrace || !total[0] || !total[1]) return;
-  if (!rwEnd) { if (!vivos[0] || !vivos[1]) rwEnd = now + 1500; return; }
+  const vence = vivos[0] === vivos[1] ? -1 : vivos[0] > vivos[1] ? 0 : 1;
+  if (rwEnd && now > rwEnd + 3000) rwEnd = 0;   // sobra de uma partida que foi abandonada
+  if (!rwEnd) { if (!vivos[0] || !vivos[1]) { rwEnd = now + 1500; rwDesde = now; rwVence = vence; } return; }
+  // o vencedor é decidido logo na queda: outro aparelho pode renascer enquanto a câmera ainda passa aqui
+  if (now - rwDesde < 1000) { rwVence = vence; const ate = fimCamera(now); if (ate) rwEnd = Math.max(rwEnd, ate); }
   if (now < rwEnd) return;
   rwEnd = 0; rwGrace = now + 3000;
-  if (vivos[0] !== vivos[1]) rw[vivos[0] > vivos[1] ? 0 : 1]++;
+  if (rwVence >= 0) rw[rwVence]++;
   respawn(); if (!matched?.mix || matched.host) actors.forEach(placeBot);
   feed('Rodada ' + (rw[0] + rw[1]) + ' · Azul ' + rw[0] + ' x ' + rw[1] + ' Vermelho'); ui();
 }
@@ -2314,7 +2318,9 @@ function hurtBot(b, dmg, by, byTeam, chave) {
   const dealt = Math.min(dmg, b.hp); b.hp -= dealt; b.hurtAt = performance.now(); b.mesh.userData.hit = .18; if (by === me.name) b.clue = rig.position.clone(); b.tag.userData.draw(b.hp);
   if (b.hp <= 0) {
     b.alive = false; for (let i=0;i<5;i++) impact(V(b.pos.x, .5+i*.3, b.pos.z), i%2 === 0); b.respawnAt = performance.now() + 2500; botScore[byTeam]++; b.d=(b.d||0)+1; botKill(by); feed(by + ' eliminou ' + b.name);
-    darAssist(b.danos, chave); specAbate(chave, 'b:' + b.name, by, b.name);
+    darAssist(b.danos, chave); specAbate(chave, 'b:' + b.name, by, b.name); fimAbate(chave, 'b:' + b.name, by, b.name);
+    // partida mista: só o anfitrião sabe quando um bot cai, então avisa os outros
+    if (matched?.mix) send('fim', { kp:chave === 'me' ? myPeer : chave?.startsWith('p:') ? chave.slice(2) : null, kn:by, vn:b.name, bot:1 });
   }
   return dealt;
 }
@@ -2435,9 +2441,10 @@ function hurtMe(dmg, by, killerPeer, byTeam, via) {
     me.alive = false; me.d++; career.d++; streak = 0; save(); me.respawnAt = performance.now() + 3000; healAt = 0; setAim(false); firing = false;
     $('deadBy').textContent = 'Eliminado por ' + by; $('dead').style.display = 'flex';
     kcMorte(by, killerPeer, via, byTeam);
+    fimAbate(autor, 'me', by, me.name, via);
     darAssist(me.danos, autor);
     if (killerPeer) send('kill', { killer:killerPeer, kn:by, vn:me.name });
-    else { botScore[byTeam]++; botKill(by); feed(by + ' eliminou você'); if (matched?.mix && !matched.host) send('kill', { killer:null, kn:by, vn:me.name, bt:byTeam }); }
+    else { botScore[byTeam]++; botKill(by); feed(by + ' eliminou você'); if (matched?.mix && !matched.host) send('kill', { killer:null, kn:by, vn:me.name, bt:byTeam }); else if (matched?.mix) send('fim', { kn:by, vn:me.name }); }
   }
   ui(); presence();
 }
@@ -3121,9 +3128,12 @@ function bind(r) {
     }
     // quem já mostrou o aviso na própria tela não mostra de novo
     if (!(m.sameTab && (d.bot || d.bt !== undefined))) feed(String(d.kn).slice(0,14) + ' eliminou ' + String(d.vn).slice(0,14));
+    if (!m.sameTab) fimAbate(d.killer === myPeer ? 'me' : d.killer ? 'p:' + d.killer : 'b:' + d.kn, d.bot ? 'b:' + d.vn : 'p:' + m.peer, String(d.kn).slice(0,14), String(d.vn).slice(0,14));
     if (!m.sameTab) specAbate(d.killer === myPeer ? 'me' : d.killer ? 'p:' + d.killer : 'b:' + d.kn, d.bot ? 'b:' + d.vn : 'p:' + m.peer, String(d.kn).slice(0,14), String(d.vn).slice(0,14));
     if (d.killer === myPeer) { me.k++; ui(); presence(); killNotice(String(d.vn).slice(0,14)); }
   });
+  r.on('fim', m => { const d = m.data; if (m.sameTab || !d || !matched?.mix) return;
+    fimAbate(d.kp === myPeer ? 'me' : d.kp ? 'p:' + d.kp : 'b:' + d.kn, d.bot ? 'b:' + d.vn : 'p:' + m.peer, String(d.kn).slice(0,14), String(d.vn).slice(0,14)); });
   r.on('assist', m => { const d = m.data; if (!m.sameTab && d && Array.isArray(d.p) && d.p.includes(myPeer)) { me.a = (me.a || 0) + 1; presence(); } });
   r.on('end', m => { const d = m.data; if (!matched && !m.sameTab && peers.has(m.peer) && d && d.rd === round) nextMatch(clamp(num(d.a),0,99), clamp(num(d.b),0,99), performance.now()); });
   r.on('voice', m => { const p = peers.get(m.peer); if (!m.sameTab && p && p.team === me.team) playVoice(m.peer, p.name, m.data); });
@@ -3215,8 +3225,10 @@ press('fireBtn', () => { firing = true; me.fresh = true; $('fireBtn').classList.
 press('aimBtn', () => setAim(!aiming));
 press('reloadBtn', reload);
 press('swapBtn', () => { if (!me.alive) return; const L = loadout(); me.gun = L[(L.indexOf(me.gun)+1) % L.length]; me.reloadAt = 0; ui(); });
+let vooSobe = 0, vooDesce = 0;   // voando: segurar Pular sobe, segurar Agachar desce
+['pointerup','pointercancel'].forEach(n => addEventListener(n, () => { vooSobe = vooDesce = 0; }));
 const setCrouch = on => { crouch = on; $('crouchBtn').classList.toggle('on', on); };
-press('crouchBtn', () => setCrouch(!crouch));
+press('crouchBtn', () => { if (PW.fly) { vooDesce = 1; return; } setCrouch(!crouch); });
 lookPad($('nadeBtn')); // dá para mirar arrastando o dedo enquanto segura
 press('nadeBtn', e => { $('nadeBtn').setPointerCapture(e.pointerId); throwNade(e.pointerId); });
 ['pointerup','pointercancel','lostpointercapture'].forEach(n => $('nadeBtn').addEventListener(n, e => releaseNadeBtn(e.pointerId)));
@@ -3225,7 +3237,7 @@ addEventListener('keyup', e => { if (e.code === 'KeyG') releaseNadeBtn(); });
 press('runBtn', () => { run = !run; $('runBtn').classList.toggle('on', run); });
 function jump() { jumpAsk = 0; setCrouch(false); play('jump', .5); jumpV = PW.jump ? 11 : 5; jumpY += .001; }
 // toque um pouco antes de encostar no chão também vale (fica guardado por 0,18 s)
-press('jumpBtn', () => { if (!me.alive) return; if (jumpY - floorAt(rig.position.x, rig.position.z, jumpY) < .02) jump(); else jumpAsk = performance.now() + 180; });
+press('jumpBtn', () => { if (!me.alive) return; if (PW.fly) { vooSobe = 1; setCrouch(false); return; } if (jumpY - floorAt(rig.position.x, rig.position.z, jumpY) < .02) jump(); else jumpAsk = performance.now() + 180; });
 press('slideBtn', () => {
   const now = performance.now();
   if (!me.alive || jumpY || now < slideCd) return;
@@ -4009,7 +4021,7 @@ function elimTick(now) {   // sem reaparecer até a rodada acabar; na sala, o cr
   actors.forEach(a => { if (!a.alive) dead[a.team]++; });
   if (!me.alive) dead[me.team]++;
   if (dom.net) peers.forEach(p => { if (!p.alive) dead[p.team]++; });
-  if (now > (dom.grace || 0) && (!alive[0] || !alive[1]) && !dom.endAt) dom.endAt = now + 1500;
+  if (now > (dom.grace || 0) && (!alive[0] || !alive[1])) { if (!dom.endAt) dom.endAt = now + 1500; const ate = fimCamera(now); if (ate) dom.endAt = Math.max(dom.endAt, ate); }
   if (now > (dom.grace || 0) && ((dom.endAt && now > dom.endAt && (dom.net || !kcBusy())) || !dom.left)) {
     dom.endAt = 0;
     if (alive[0] !== alive[1]) dom.wins[alive[0] > alive[1] ? 0 : 1]++;
@@ -4054,6 +4066,7 @@ function domView(now) {
   if (dom.kind === 'elim') {
     if (!me.alive) me.respawnAt = 1e12;
     const alive = [0,0]; if (me.alive) alive[me.team]++; peers.forEach(p => { if (p.alive) alive[p.team]++; });
+    if (peers.size && (!alive[0] || !alive[1])) fimCamera(now);
     return elimShow(dom.score, alive, now);
   }
   domShow(); if (now > bannerUntil) $('banner').style.display = 'none'; }
@@ -4381,9 +4394,12 @@ function step(dt, now) {
     // aceleração e freada curtas: responde na hora sem arrancar aos trancos
     vel.lerp(dir.multiplyScalar(speed), Math.min(1, dt*(moving ? 16 : 22)));
     if (slideT <= 0) rig.position.addScaledVector(vel, dt);
+    // voando não sai do mapa (no alto as paredes de fora não seguram)
+    if (PW.fly) { const lx = (W/2 - 1.5)*S, lz = (H/2 - 1.5)*S; rig.position.x = clamp(rig.position.x, -lx, lx); rig.position.z = clamp(rig.position.z, -lz, lz); slideT = 0; }
     collide(rig.position, .36, jumpY);
     const under = floorAt(rig.position.x, rig.position.z, jumpY);
-    jumpV -= 15*dt; jumpY = Math.max(under, jumpY + jumpV*dt);
+    if (PW.fly) { jumpV = 0; airT = 0; jumpY = clamp(jumpY + (vooSobe - vooDesce)*7*dt, under, 24); }
+    else { jumpV -= 15*dt; jumpY = Math.max(under, jumpY + jumpV*dt); }
     if (jumpY > under + .02) airT += dt;
     else { if (airT > .22) { landT = .24; stepSound(.45, 0, 1800); } airT = 0; if (jumpAsk > now) jump(); }
     if (jumpY <= under) jumpV = 0;
@@ -4468,6 +4484,14 @@ var KC_ANTES = 3200, KC_DEPOIS = 800, KC_ESPERA = 900;
 var KC_LENTA = 700, KC_VEL = .4;   // câmera lenta: começa 0,7 s antes da morte, a 40% da velocidade
 var kc = { frames:[], tiros:[], rec:0, ativo:null };
 var KC_NOMES = { nade:'Granada' };
+var fimU = null;   // última eliminação vista: vira a câmera de morte de todos quando o time acaba
+function fimAbate(killer, vitima, kn, vn, via) { if (killer && vitima) fimU = { killer, vitima, kn, vn, via, t:performance.now() }; }
+function fimCamera(now) {   // devolve até quando a rodada precisa esperar (0 = sem câmera)
+  const u = fimU; if (!u || !kc || now - u.t > 2500) return 0;
+  fimU = null; kcStop(); firing = false;
+  kc.ativo = { id:u.killer, vitima:u.vitima, nome:u.kn, vnome:u.vn, via:u.via, replay:true, fim:true, morte:u.t, inicio:u.t + KC_DEPOIS, quadros:null };
+  return u.t + KC_DEPOIS + (KC_ANTES - KC_LENTA) + (KC_LENTA + KC_DEPOIS)/KC_VEL + 250;
+}
 
 function kcLista() {
   const l = [{ id:'me', o:null, nome:me.name, time:me.team, x:rig.position.x, y:jumpY, z:rig.position.z, r:yaw + Math.PI, p:pitch,
@@ -4480,7 +4504,7 @@ function kcLista() {
   return l;
 }
 function kcRecord(now) {
-  if (!kc || now - kc.rec < 48 || (kc.ativo && kc.ativo.quadros)) return;
+  if (!kc || now - kc.rec < 48) return;
   kc.rec = now;
   kc.frames.push({ t:now, e:new Map(kcLista().map(e => { delete e.o; return [e.id, e]; })) });
   while (kc.frames.length && now - kc.frames[0].t > 9000) kc.frames.shift();
@@ -4537,7 +4561,7 @@ function kcStop() {
   if (!kc) return;
   const a = kc.ativo; kc.ativo = null;
   if (a && a.ghosts) a.ghosts.forEach(g => dropMesh(g.mesh));
-  if (a && a.quadros) { kc.frames.length = 0; kc.tiros.length = 0; scopeEl.style.display = 'none'; }
+  if (a && a.quadros) scopeEl.style.display = 'none';
   if (kcUI) { kcUI.el.style.display = 'none'; kcUI.preto.style.opacity = 0; }
   document.body.classList.remove('kcam');
   espLayer.style.display = '';
@@ -4562,7 +4586,7 @@ function kcComeca(a, now) {
   const linha = new THREE.BufferGeometry(); linha.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
   a.linha = a.linha || new THREE.Line(linha, new THREE.LineBasicMaterial({ color:0xffe08a }));
   const ui = kcTela(), gun = a.via === 'nade' ? 'nade' : (k ? k.gun : 'scar');
-  ui.el.style.display = 'block'; ui.el.querySelector('.selo').lastChild.textContent = a.replay ? 'REPLAY' : 'KILLCAM'; ui.el.querySelector('.quem').firstChild.textContent = a.replay ? a.vnome + ' foi eliminado por' : 'Eliminado por'; ui.nome.textContent = a.nome; ui.arma.textContent = KC_NOMES[gun] || (GUNS[gun] && GUNS[gun].name) || gun;
+  ui.el.style.display = 'block'; ui.el.querySelector('.selo').lastChild.textContent = a.fim ? 'ÚLTIMA ELIMINAÇÃO' : a.replay ? 'REPLAY' : 'KILLCAM'; ui.el.querySelector('.quem').firstChild.textContent = a.replay ? a.vnome + ' foi eliminado por' : 'Eliminado por'; ui.nome.textContent = a.nome; ui.arma.textContent = KC_NOMES[gun] || (GUNS[gun] && GUNS[gun].name) || gun;
   ui.preto.style.transition = 'none'; ui.preto.style.opacity = 1; void ui.preto.offsetWidth; ui.preto.style.transition = ''; ui.preto.style.opacity = 0;
   document.body.classList.add('kcam'); $('dead').style.display = 'none'; espLayer.style.display = 'none';
 }
@@ -4787,13 +4811,13 @@ body.spec #feed{top:110px}`;
 function specDesliga() {
   if (!spec.on) return;
   spec.on = false; spec.id = null; spec.de = null; spec.abate = null; spec.lista = false; spec.joy = null; spec.sobe = 0;
-  if (kc?.ativo?.replay) kcStop();
+  if (kc?.ativo?.replay && !kc.ativo.fim) kcStop();
   spec.ui.el.style.display = 'none'; scopeEl.style.display = 'none'; espLayer.style.display = '';
   document.body.classList.remove('spec');
 }
 function specTick(now) {   // decide quando o espectador liga e desliga
   if (me.alive) spec.mortoEm = 0; else spec.mortoEm ||= now;
-  const quer = inGame && (PW.spec || (!me.alive && !kcBusy() && now - spec.mortoEm > 1200));
+  const quer = inGame && !kc?.ativo?.fim && (PW.spec || (!me.alive && !kcBusy() && now - spec.mortoEm > 1200));
   if (!quer) return specDesliga();
   if (!spec.on) { specTela().el.style.display = 'block'; spec.on = true; spec.ui0 = 0; spec.cam ||= new THREE.PerspectiveCamera(); spec.cam.rotation.order = 'YXZ'; spec.de = null; spec.id = null; if (spec.modo === 'livre') spec.modo = '1'; document.body.classList.add('spec'); espLayer.style.display = 'none'; setAim(false); }
   if (PW.spec) { firing = false; move.x = move.y = 0; }
@@ -5600,7 +5624,7 @@ function powers(){menu.textContent='';
  if(can.includes('tp'))peers.forEach((p,id)=>{item('➜ Ir até '+p.name,()=>{NET.api?.power('tp',true);rig.position.x=p.pos.x;rig.position.z=p.pos.z});if(srv.role==='owner')item('⇦ Trazer '+p.name,()=>NET.api?.bring(id))});
  if(can.includes('tp'))actors.forEach(a=>item('➜ Ir até '+a.name,()=>{NET.api?.power('tp',true);rig.position.x=a.pos.x;rig.position.z=a.pos.z}))}
 zap.onclick=()=>{const open=menu.style.display==='none';menu.style.display=open?'grid':'none';if(open)powers()};
-NET.ready.then(n=>{if(!n)return;NET.api=n;n.onPower=p=>{PW=p;powers()};n.onTp=(x,z)=>{if(inGame){rig.position.x=x;rig.position.z=z}}});
+NET.ready.then(n=>{if(!n)return;NET.api=n;n.onPower=p=>{if(p.fly&&!PW.fly)feed('Voando: segure Pular para subir e Agachar para descer');PW=p;powers()};n.onTp=(x,z)=>{if(inGame){rig.position.x=x;rig.position.z=z}}});
 setInterval(()=>{const show=inGame&&!!srv.powers?.length;zap.style.display=show?'block':'none';if(!show)menu.style.display='none'},500);
 boss.onclick=()=>{adm.className='on';render();call()};
 setInterval(()=>{if(adm.className&&(tab==='Início'||tab==='Salas'))call()},5000);
