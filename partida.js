@@ -122,7 +122,7 @@ function preparo(){
     firing=false;me.lastShot=performance.now()+1e7;me.safeUntil=performance.now()+1000;if(dom.on)dom.left=pp.dom;
     const s=relogio(),topo=document.getElementById('ppTopo');
     if(pp.s!==s){pp.s=s;topo.textContent='PREPARE-SE';novo('b',topo,String(s));play('tick',.6)}
-    if(pp.fim&&performance.now()>=pp.fim){fim();me.gun=loadout()[0];ui();feed('ROUND INICIADO!')}
+    if(pp.fim&&performance.now()>=pp.fim){fim();if(!loadout().includes(me.gun))me.gun=loadout()[0];ui();feed('ROUND INICIADO!')}
   }
   try{novaM4()}catch(e){console.warn('M4A1 nova não carregou',e)}
   // ---------- pacote: nomes, abates, escadas, granadas e Abismo ----------
