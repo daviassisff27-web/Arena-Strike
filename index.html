@@ -4614,6 +4614,16 @@ function kcEstado(q, t) {
   return out;
 }
 var kcCam = null;
+// lugar para a câmera da granada sem parede na frente: tenta vários ângulos; se nenhum servir, olha de cima
+function kcLugar(foco, ang, longe) {
+  const alvo = { x:foco.x, y:Math.max(foco.y, .5), z:foco.z };
+  for (const d of [longe, longe*.6, 2]) for (const giro of [0, .8, -.8, 1.6, -1.6, 2.4, -2.4, Math.PI]) {
+    const p = new THREE.Vector3(foco.x + Math.sin(ang + giro)*d, Math.max(foco.y + 2, 2.4), foco.z + Math.cos(ang + giro)*d);
+    const c = cellC(p.x), r = cellR(p.z);
+    if (!(solid(c,r) && p.y < eaveOf(c,r) + .3) && canSee(p, alvo)) return p;
+  }
+  return new THREE.Vector3(foco.x + Math.sin(ang)*.5, foco.y + 9, foco.z + Math.cos(ang)*.5);
+}
 function kcRender(dt, now) {
   const a = kc && kc.ativo;
   if (!a) return false;
@@ -4683,7 +4693,7 @@ function kcRender(dt, now) {
     const dono = est.get(a.id) || k;
     let dx = dono.x - foco.x, dz = dono.z - foco.z; const d = Math.hypot(dx, dz);
     if (d < .5) { dx = Math.sin(k.r + Math.PI); dz = Math.cos(k.r + Math.PI); } else { dx /= d; dz /= d; }
-    const longe = t < a.estouro.t ? 3.5 : 6.5, quer = new THREE.Vector3(foco.x + dx*longe, Math.max(foco.y + 2.6, 2.8), foco.z + dz*longe);
+    const longe = t < a.estouro.t ? 3.5 : 6.5, quer = kcLugar(foco, Math.atan2(dx, dz), longe);
     a.camPos ||= quer.clone(); a.camPos.lerp(quer, Math.min(1, dt*8));
     olho.copy(a.camPos);
     gy = Math.atan2(olho.x - foco.x, olho.z - foco.z); gp = Math.atan2(foco.y - olho.y, Math.hypot(foco.x - olho.x, foco.z - olho.z));
