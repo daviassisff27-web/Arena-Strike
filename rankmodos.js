@@ -1,10 +1,9 @@
 // Ranqueada por modo: Dominação, Ponto Quente e Eliminação contra bots, valendo pontos.
 const fs=require('fs'),path=require('path'),Module=require('module');
-// pontos de patente em dobro nas vitórias (derrotas continuam iguais)
+// pontos de patente em triplo nas vitórias e sem limite de pontos contra bots (derrotas continuam iguais)
 const PONTOS=[
- ['[40, 32, 25, 20, 15, 12][tier] + perf','[80, 64, 50, 40, 30, 24][tier] + perf'],
- ['Math.min(delta, allowPts, 15)','Math.min(delta, allowPts, 30)'],
- ['E.BOT_MAX_PTS_DAY ?? 120','E.BOT_MAX_PTS_DAY ?? 240']];
+ ['[40, 32, 25, 20, 15, 12][tier] + perf','[120, 96, 75, 60, 45, 36][tier] + perf'],
+ ['Math.min(delta, allowPts, 15)','delta']];
 const compilar=Module.prototype._compile;
 Module.prototype._compile=function(s,file){
   if(path.basename(file)==='Server.js')for(const [a,b] of PONTOS){if(!s.includes(a))console.error('ATENÇÃO rankmodos.js: pontos não ligados '+a);s=s.replace(a,()=>b)}
