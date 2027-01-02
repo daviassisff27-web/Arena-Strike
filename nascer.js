@@ -1,6 +1,7 @@
 // Início do round: cada equipe (jogadores e bots) nasce junta no centro da própria base.
 const fs=require('fs'),path=require('path');
-require('./porto.js'); // mapa Porto de Cargas
+require('./porto.js'); // mapa Navio Cargueiro
+require('./skins.js'); // skins novas
 const ALVO='zerarAbates();const c=rig.position;';
 const juntar=`
     {const centro=t=>{const L=spawns[t];if(!L.length)return null;
