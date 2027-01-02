@@ -132,7 +132,7 @@ const conta=document.querySelector('#menu [data-sec="u"]');
 if(conta){
   const v=document.createElement('div');
   v.style.cssText='display:flex;flex-direction:column;gap:6px;margin:8px 0';
-  v.innerHTML='<b>📧 Vincular Gmail</b><small class="st"></small><input class="em" type="email" placeholder="seuemail@gmail.com"><input class="pw" type="password" placeholder="Sua senha" autocomplete="current-password"><button class="sm ask">Enviar código</button><input class="cd" inputmode="numeric" maxlength="6" placeholder="Código de 6 números"><button class="sm ok">Confirmar</button>';
+  v.innerHTML='<b>📧 Vincular Gmail</b><small class="st"></small><button class="sm swap" hidden>🔁 Trocar vinculação</button><div class="form" style="display:flex;flex-direction:column;gap:6px"><input class="em" type="email" placeholder="seuemail@gmail.com"><input class="pw" type="password" placeholder="Sua senha" autocomplete="current-password"><button class="sm ask">Enviar código</button><input class="cd" inputmode="numeric" maxlength="6" placeholder="Código de 6 números"><button class="sm ok">Confirmar</button><button class="sm back" hidden>Cancelar</button></div>';
   v.querySelectorAll('input').forEach(i=>{i.style.cssText='padding:9px;background:#0a1228;color:#fff;border:1px solid #33508c;border-radius:6px';i.onkeydown=i.onkeyup=e=>e.stopPropagation()});
   conta.insertBefore(v,conta.querySelector('#logoutAcc'));
   const f=x=>v.querySelector(x),st=f('.st');
@@ -140,9 +140,15 @@ if(conta){
     const r=await fetch('/api/mail/'+rota,{method:dados?'POST':'GET',headers:{Authorization:'Bearer '+t},body:dados&&JSON.stringify(dados)}),j=await r.json();
     if(!r.ok)throw Error(j.error);return j};
   const tenta=async fn=>{st.textContent='Aguarde...';try{st.textContent=await fn()}catch(e){st.textContent=e.message}};
-  const ver=()=>tenta(async()=>{const j=await api('status');return j.vinculado?'✔ Vinculado: '+j.email:j.pronto?'Nenhum e-mail vinculado. Vincule para recuperar a senha.':'O envio de e-mail ainda não foi ativado.'});
+  // vinculado: mostra só o e-mail e o botão de trocar
+  let atual='';
+  const modo=trocando=>{f('.form').style.display=!atual||trocando?'flex':'none';f('.swap').hidden=!atual||trocando;f('.back').hidden=!trocando;v.querySelector('b').textContent=atual&&!trocando?'📧 Gmail vinculado':'📧 Vincular Gmail'};
+  const vinculado=email=>{atual=email;v.querySelectorAll('input').forEach(i=>i.value='');modo(false);return '✔ Vinculado: '+email};
+  f('.swap').onclick=()=>{modo(true);st.textContent='Digite o novo Gmail e a senha do jogo.'};
+  f('.back').onclick=()=>{st.textContent=vinculado(atual)};
+  const ver=()=>tenta(async()=>{const j=await api('status');if(j.vinculado)return vinculado(j.email);atual='';modo(false);return j.pronto?'Nenhum e-mail vinculado. Vincule para recuperar a senha.':'O envio de e-mail ainda não foi ativado.'});
   f('.ask').onclick=()=>tenta(async()=>(await api('link',{email:f('.em').value,pass:f('.pw').value})).msg);
-  f('.ok').onclick=()=>tenta(async()=>{const j=await api('confirm',{code:f('.cd').value});f('.pw').value=f('.cd').value='';return '✔ Vinculado: '+j.email});
+  f('.ok').onclick=()=>tenta(async()=>{const j=await api('confirm',{code:f('.cd').value});return vinculado(j.email)});
   document.querySelector('#menu [data-tab="u"]').addEventListener('click',ver);
 }
 })();
