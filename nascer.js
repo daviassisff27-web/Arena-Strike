@@ -1,15 +1,15 @@
-// Início do round: eu e minha equipe nascemos no centro da nossa base, dentro da mesma parede invisível.
+// Início do round: cada equipe (jogadores e bots) nasce junta no centro da própria base.
 const fs=require('fs'),path=require('path');
 const ALVO='zerarAbates();const c=rig.position;';
 const juntar=`
-    {const L=spawns[me.team];if(L.length){
+    {const centro=t=>{const L=spawns[t];if(!L.length)return null;
       const mc=L.reduce((s,p)=>s+p[0],0)/L.length,mr=L.reduce((s,p)=>s+p[1],0)/L.length;
       // casa de nascimento mais perto do meio da base (nunca dentro de parede)
-      const [bc,br]=L.reduce((a,p)=>Math.hypot(p[0]-mc,p[1]-mr)<Math.hypot(a[0]-mc,a[1]-mr)?p:a);
-      const por=(v,ang,d)=>{v.x=wx(bc)+Math.cos(ang)*d;v.z=wz(br)+Math.sin(ang)*d;collide(v,.34)};
-      por(rig.position,Math.random()*6.28,.7);
-      actors.filter(b=>b.team===me.team).forEach((b,i)=>{por(b.pos,i*1.8,1.6);b.mesh.position.copy(b.pos)});
-    }}
+      return L.reduce((a,p)=>Math.hypot(p[0]-mc,p[1]-mr)<Math.hypot(a[0]-mc,a[1]-mr)?p:a)};
+    const por=(v,c,ang,d)=>{v.x=wx(c[0])+Math.cos(ang)*d;v.z=wz(c[1])+Math.sin(ang)*d;collide(v,.34)};
+    const meu=centro(me.team);if(meu)por(rig.position,meu,Math.random()*6.28,.7);
+    const n=[0,0];actors.forEach(b=>{const c=centro(b.team);if(c){por(b.pos,c,n[b.team]++*1.8,1.6);b.mesh.position.copy(b.pos)}});
+    }
     `;
 const ler=fs.readFile;
 fs.readFile=function(p,...args){
