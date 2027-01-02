@@ -1,8 +1,7 @@
-// Câmera de morte só quando EU venço o duelo final (sou o único vivo do time e elimino o último inimigo).
+// Câmera de morte só na eliminação que fecha a rodada (de qualquer jogador ou bot).
 const fs=require('fs'),path=require('path');
 const TROCAS=[
- ['function kcMorte(by, killerPeer, via, byTeam) {',' return;'],
- ["const u = fimU; if (!u || !kc || now - u.t > 2500) return 0;"," if (u.killer !== 'me' || !me.alive || [...actors, ...peers.values()].some(o => o.team === me.team && o.alive)) return 0;"]];
+ ['function kcMorte(by, killerPeer, via, byTeam) {',' return;']];
 const ler=fs.readFile;
 fs.readFile=function(p,...args){
   if(path.basename(String(p))!=='index.html')return ler.call(fs,p,...args);
