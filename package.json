@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "start": "node -r ./instalar.js -r ./missoes.js -r ./evolucao.js -r ./menucla.js -r ./partida.js -r ./aquario.js -r ./correcoes.js -r ./favela.js start.js"
+    "start": "node -r ./instalar.js -r ./missoes.js -r ./evolucao.js -r ./menucla.js -r ./claui.js -r ./partida.js -r ./aquario.js -r ./correcoes.js -r ./favela.js start.js"
   },
   "engines": {
     "node": ">=18"
