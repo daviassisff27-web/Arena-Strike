@@ -3097,6 +3097,7 @@ function bind(r) {
     [...peers.keys()].forEach(id => { if (!seen.has(id)) dropPeer(id); });
     if (botsOn() && !actors.length && inGame) makeBots();
   });
+  r.on('emote', m => window.emoteRecebido?.(m));
   r.on('shoot', m => {
     const d = m.data, p = peers.get(m.peer);
     if (m.sameTab || !d || !Array.isArray(d.from) || !Array.isArray(d.to)) return;
@@ -5914,6 +5915,59 @@ $('dead').style.cssText += ';background:linear-gradient(#000b,#0000 45%);justify
  document.querySelector('#mmMode option[value=elim]')?.remove();
 }
 window.ARENA_JOGO_OK = true;
+// ---------- emotes: gestos e frases prontas ----------
+{
+const LISTA=[['👋','Oi!','acena'],['🎉','Boa!','comemora'],['💃','Dancinha','danca'],['👍','Beleza','sim'],['🆘','Preciso de ajuda!'],['⚔️','Vamos atacar!'],['🛡️','Defendam!'],['🤝','Bom jogo!']];
+const DURA=3000, ESPERA=2500, ouviu=new Map();
+let ultimo=0;
+const balao=(g,i)=>{
+  const u=g.userData, velho=u.balao;
+  if(velho){g.remove(velho);velho.material.map.dispose();velho.material.dispose()}
+  const cv=document.createElement('canvas');cv.width=384;cv.height=80;const c=cv.getContext('2d');
+  c.fillStyle='rgba(255,255,255,.95)';c.fillRect(0,0,384,80);c.font='bold 32px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#10131c';c.fillText(LISTA[i][0]+' '+LISTA[i][1],192,42,368);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv)}));
+  s.scale.set(1.8,.375,1);s.position.y=2.65;g.add(s);u.balao=s;u.emote={i,ate:performance.now()+DURA};
+};
+// os gestos mexem em braços, cabeça e quadril depois da animação normal
+const antes=animate3;
+animate3=function(g,...a){
+  const u=g.userData;
+  if(u.mexeu){u.arms.rotation.y=u.arms.rotation.z=u.neck.rotation.y=u.hips.rotation.y=0;u.mexeu=false}
+  antes(g,...a);
+  if(!u.balao)return;
+  const agora=performance.now(), vivo=a[5], parado=!a[1];
+  if(!vivo||!u.emote||agora>u.emote.ate){g.remove(u.balao);u.balao.material.map.dispose();u.balao.material.dispose();u.balao=u.emote=null;return}
+  const gesto=LISTA[u.emote.i][2], t=agora/1000;
+  if(!gesto||!parado)return;
+  u.mexeu=true;
+  if(gesto==='acena'){u.arms.rotation.x=-1.1;u.arms.rotation.z=Math.sin(t*12)*.35}
+  if(gesto==='comemora'){u.arms.rotation.x=-1.5+Math.sin(t*10)*.4}
+  if(gesto==='danca'){u.hips.rotation.y=Math.sin(t*7)*.6;u.arms.rotation.z=Math.sin(t*7)*.5;u.neck.rotation.y=-Math.sin(t*7)*.4}
+  if(gesto==='sim'){u.neck.rotation.x=Math.sin(t*11)*.3}
+};
+const botao=document.createElement('button');botao.textContent='😀';
+botao.style.cssText='position:fixed;left:calc(env(safe-area-inset-left,0px) + 224px);top:8px;width:32px;height:32px;padding:0;z-index:6;pointer-events:auto;border:1px solid #ffffff44;border-radius:8px;background:#0008;font-size:18px';
+const roda=document.createElement('div');
+roda.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:40;display:none;grid-template-columns:repeat(4,112px);gap:6px;pointer-events:auto';
+const usar=i=>{
+  roda.style.display='none';
+  const agora=performance.now();
+  if(!inGame||!me.alive||agora-ultimo<ESPERA)return;
+  ultimo=agora;send('emote',{i});feed('Você: '+LISTA[i][0]+' '+LISTA[i][1]);
+};
+const segura=(el,fn)=>el.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();fn()});
+LISTA.forEach(([icone,texto],i)=>{const b=document.createElement('button');b.textContent=icone+' '+texto;
+  b.style.cssText='min-height:48px;padding:4px;border:1px solid #33508c;border-radius:8px;background:#0a1228ee;color:#fff;font:700 12px system-ui';
+  segura(b,()=>usar(i));roda.appendChild(b)});
+segura(botao,()=>roda.style.display=roda.style.display==='none'?'grid':'none');
+$('hud').append(botao,roda);
+addEventListener('keydown',e=>{if(e.code==='KeyB'&&inGame&&!/INPUT|TEXTAREA/.test(e.target.tagName))roda.style.display=roda.style.display==='none'?'grid':'none'});
+window.emoteRecebido=m=>{
+  const p=peers.get(m.peer), i=m.data?.i, agora=performance.now();
+  if(m.sameTab||!p||!LISTA[i]||agora-(ouviu.get(m.peer)||0)<ESPERA-500)return;
+  ouviu.set(m.peer,agora);balao(p.mesh,i);feed(p.name+': '+LISTA[i][0]+' '+LISTA[i][1]);
+};
+}
 </script>
 </body>
 </html>

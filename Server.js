@@ -878,7 +878,7 @@ function handle(c, m) {
   }
   if (
     m.t === 'emit' &&
-    !(muted(c.name) && ['chat', 'voice'].includes(m.topic)) &&
+    !(muted(c.name) && ['chat', 'voice', 'emote'].includes(m.topic)) &&
     !(m.topic === 'hit' && [...room.members].some((x) => x.id === m.d?.target && (x.pw?.god || x.pw?.inv)))
   ) {
     cast(r, { t: 'msg', r, topic: String(m.topic || ''), data: m.d, peer: c.id });
