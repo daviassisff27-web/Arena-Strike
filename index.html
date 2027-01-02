@@ -1173,8 +1173,11 @@ function decorarExpansao(theme) {
   tetos.forEach(([c,r,w,h]) => {
     const x = wx(c+(w-1)/2), z = wz(r+(h-1)/2), sx = w*S, sz = h*S;
     K(x,z).box(sx, .22, sz, teto, [x, 3.15, z]);
+    // moldura na borda do telhado, pra ele não parecer uma placa boiando sem apoio
+    K(x,z).box(sx+.1, .08, .1, faixa, [x, 3.02, z - sz/2]).box(sx+.1, .08, .1, faixa, [x, 3.02, z + sz/2]);
+    K(x,z).box(.1, .08, sz+.1, faixa, [x - sx/2, 3.02, z]).box(.1, .08, sz+.1, faixa, [x + sx/2, 3.02, z]);
     for (const dz of [-1,1]) K(x,z).box(sx, .28, .28, concreto, [x, 2.92, z + dz*(sz/2-.14)]);
-    for (const dx of [-1,1]) for (const dz of [-1,1]) K(x,z).box(.18, 3.05, .18, concreto, [x+dx*(sx/2-.12), 1.52, z+dz*(sz/2-.12)]);
+    for (const dx of [-1,1]) for (const dz of [-1,1]) K(x,z).box(.32, 3.1, .32, concreto, [x+dx*(sx/2-.16), 1.55, z+dz*(sz/2-.16)]);
     for (let l=0;l<h;l++) luzes.push([x, 3.02, wz(r+l), 1.1, .05, .22]);
   });
   // postes, canteiros e placas ao longo da rua nova
@@ -3366,7 +3369,7 @@ function checkSeason() {
 }
 function rankResult(won) {
   checkSeason();
-  const before = rank.pts, delta = (won ? 38 : -20) + clamp(me.k - me.d, -5, won ? 15 : 10);
+  const before = rank.pts, delta = (won ? 55 : -20) + clamp(me.k - me.d, -5, won ? 20 : 10);
   rank.pts = Math.max(0, before + (won ? delta : Math.min(-10, delta)));
   rank.hist.unshift({ won, d:rank.pts - before }); rank.hist.length = Math.min(10, rank.hist.length); saveRank();
   feed(`Ranqueada: ${rank.pts - before >= 0 ? '+' : ''}${rank.pts - before} pontos`);
