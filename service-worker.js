@@ -1,5 +1,5 @@
 // A cada atualização do jogo, aumente o número da versão.
-const VERSION = 'arena-strike-v42';
+const VERSION = 'arena-strike-v43';
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js';
 const FILES = ['./', './index.html', './manifest.json', './net.js', './loading.jpg', './icon-192.png', './icon-512.png',
   './maskable-192.png', './maskable-512.png', THREE_URL];

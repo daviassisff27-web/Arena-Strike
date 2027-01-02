@@ -871,14 +871,14 @@ function handle(c, m) {
       delete safe.pw;
       delete safe.tag;
       if (Object.keys(c.pw || {}).length) safe.pw = c.pw;
-      safe.tag = BADGE[roleOf(c.name)];
+      safe.tag = (BADGE[roleOf(c.name)] || '') + require('./clan.js').tagDe(db[c.name]);
       c.rooms.set(r, safe);
       cast(r, { t: 'p', r, peer: c.id, d: safe }, c);
     }
   }
   if (
     m.t === 'emit' &&
-    !(muted(c.name) && ['chat', 'voice', 'emote'].includes(m.topic)) &&
+    !(muted(c.name) && ['chat', 'voice'].includes(m.topic)) &&
     !(m.topic === 'hit' && [...room.members].some((x) => x.id === m.d?.target && (x.pw?.god || x.pw?.inv)))
   ) {
     cast(r, { t: 'msg', r, topic: String(m.topic || ''), data: m.d, peer: c.id });
@@ -976,6 +976,10 @@ const server = http.createServer(async (q, res) => {
       return await require('./email.js')(url, q, out, { db, me: who(bearer), save, hash: hashAsync, body: readJsonBody });
     }
 
+    if (url === '/api/clan') {
+      return await require('./clan.js').rotas(q, out, { db, me: who(bearer), save, body: readJsonBody });
+    }
+
     if (url === '/api/config') {
       return out(200, cfg());
     }
@@ -990,7 +994,7 @@ const server = http.createServer(async (q, res) => {
           const elite = i < 100 && u.pts >= 2500;
           return {
             ...u,
-            n: (BADGE[roleOf(u.n)] || '') + (elite ? '★ ' : '') + u.n,
+            n: (BADGE[roleOf(u.n)] || '') + (elite ? '★ ' : '') + require('./clan.js').tagDe(db[u.n]) + u.n,
             elite,
             pos: i + 1,
             me: u.n === me
